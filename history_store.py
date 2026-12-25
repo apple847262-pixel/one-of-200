@@ -1,6 +1,7 @@
 """Optional local chat history. No files are created until the first save."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -90,6 +91,7 @@ def _validate_run(run, tokens):
 
 class HistoryStore:
     def __init__(self, directory=None):
+        self._summaries = {}
         self.directory = Path(directory) if directory is not None else _directory()
         self.tokens = json.loads((Path(__file__).parent / "vocab/en.json").read_text("utf-8-sig"))
 
@@ -99,7 +101,7 @@ class HistoryStore:
             raise ValueError("History links are not supported.")
         return path
 
-    def _validate(self, chat):
+    def _validate(self, chat, *, serialize=True):
         if (not isinstance(chat, dict) or chat.keys() != _FIELDS
                 or not isinstance(chat["title"], str)
                 or type(chat["updatedAt"]) is not int or not 0 <= chat["updatedAt"] < 2**53
@@ -108,6 +110,15 @@ class HistoryStore:
         _check_id(chat["id"])
         for run in chat["runs"]:
             _validate_run(run, self.tokens)
+        if not serialize:
+            # Source bytes have already passed the read limit. Only escaped
+            # string fields can contain unpaired surrogates after JSON decode.
+            chat["title"].encode("utf8")
+            for run in chat["runs"]:
+                run["prompt"].encode("utf8")
+                for frame in run["frames"]:
+                    frame["detail"].encode("utf8")
+            return
         try:
             raw = json.dumps(chat, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         except (TypeError, RecursionError) as exc:
@@ -116,7 +127,7 @@ class HistoryStore:
             raise ValueError("History record exceeds 16 MiB.")
         return raw
 
-    def _get(self, key):
+    def _get(self, key, *, summary=False):
         path = self._path(key)
         if not path.is_file():
             return None
@@ -124,14 +135,22 @@ class HistoryStore:
             raw = f.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise ValueError("History record exceeds 16 MiB.")
+        # List views cache only metadata in memory. A new process or a
+        # changed file always takes the validation path, as does opening a chat.
+        fingerprint = hashlib.sha256(raw).digest()
+        cached = self._summaries.get(key)
+        if summary and cached and cached[0] == fingerprint:
+            return cached[1].copy()
         try:
             chat = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
         except RecursionError as exc:
             raise ValueError("Invalid history JSON.") from exc
-        self._validate(chat)
+        self._validate(chat, serialize=False)
         if chat["id"] != key:
             raise ValueError("History ID does not match its filename.")
-        return chat
+        row = {name: chat[name] for name in ("id", "title", "updatedAt")}
+        self._summaries[key] = (fingerprint, row)
+        return row.copy() if summary else chat
 
     def _put(self, chat):
         # Checkpoints are ordinary resumable traces. Never mutate a live caller's run.
@@ -151,6 +170,8 @@ class HistoryStore:
             os.replace(pending.name, path)
         finally:
             Path(pending.name).unlink(missing_ok=True)
+        row = {name: chat[name] for name in ("id", "title", "updatedAt")}
+        self._summaries[chat["id"]] = (hashlib.sha256(raw).digest(), row)
         return True
 
     def _list(self):
@@ -161,11 +182,12 @@ class HistoryStore:
         rows = []
         for path in self.directory.glob("*.json"):
             try:
-                chat = self._get(path.stem)
+                chat = self._get(path.stem, summary=True)
             except (ValueError, OSError):
                 continue  # A damaged or unreadable chat must not hide its neighbors.
             if chat is not None:
-                rows.append({name: chat[name] for name in ("id", "title", "updatedAt")})
+                rows.append(chat)
+        self._summaries = {row["id"]: self._summaries[row["id"]] for row in rows}
         rows.sort(key=lambda row: (row["updatedAt"], row["id"]), reverse=True)
         return rows
 
@@ -182,6 +204,7 @@ class HistoryStore:
                 return self._put(body.get("chat"))
             if action == "remove":
                 path = self._path(body.get("id"))
+                self._summaries.pop(path.stem, None)
                 try:
                     path.unlink()
                 except FileNotFoundError:

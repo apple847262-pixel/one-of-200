@@ -30,6 +30,8 @@ hello  →  空格  →  world  →  !  →  <EOS>
 - **查看概率**　打开回答的决策详情，选择任意一步，查看全部 200 个候选项的概率。模型遇到词表外的单词可以[逐个拼字母](examples/zebra.json)，也可能拼错、复读或提前结束。
 - **保存记录**　本机历史默认关闭。需要保留对话时，可在刷新或关闭前导出 JSON，也可以在设置中开启本机历史。Windows 上的历史目录为 `%LOCALAPPDATA%\OneOf200\History`。导出的 JSON 可以重新导入查看。
 
+本机历史每个会话最多保存 300 轮、16 MiB。超过 16 MiB 的 JSON 可在确认大小提示后打开，请用手动导出保留更新。
+
 每步实时请求都会向 Google 发送问题、对话上下文、已有回答和选项。临时错误最多自动重试两次。已发出的请求即使中途停止也可能计入用量。长时间运行前请查看[价格](https://aistudio.google.com/docs/pricing#gemini-decision-2)与[限额](https://aistudio.google.com/docs/rate-limits#gemini-decision-2)。分享记录前请检查其中的提问、上下文和回答。
 
 ## 从源码运行

@@ -403,7 +403,13 @@ $('file').onchange=async()=>{
   if(!file||busy())return
   const seq=++sequence
   try{
-    if(file.size>16777216)throw Error()
+    if(file.size>16*1024*1024){
+      const size=(file.size/1048576).toFixed(1)
+      const proceed=window.confirm(phrase(
+        '这份对话有 '+size+' MiB，载入可能需要一些时间。超过 16 MiB 的记录需要手动导出保存。继续打开？',
+        'This chat is '+size+' MiB. Loading it may take a while. Chats over 16 MiB must be exported manually. Open it?'))
+      if(!proceed)return
+    }
     const runs=readRuns(JSON.parse(await file.text()),config)
     if(seq!==sequence||busy())return
     const chat=fresh()
@@ -411,7 +417,7 @@ $('file').onchange=async()=>{
     chat.runs=runs
     sessions.set(chat.id,chat)
     switchTo(chat)
-  }catch{toast(phrase('请导入有效的 One of 200 对话 JSON（不超过 16 MB）。','Choose a valid One of 200 JSON file up to 16 MB.'))}
+  }catch{toast(phrase('无法打开文件。请检查 JSON 格式和可用内存。','Could not load this recording. Check its JSON format and available memory.'))}
 }
 $('export').onclick=()=>{
   try{

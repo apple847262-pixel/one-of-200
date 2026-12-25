@@ -30,6 +30,8 @@ The app unpacks its runtime under `%LOCALAPPDATA%\OneOf200`. Closing its window 
 - **Decisions.** Open a reply’s details and select a step to see the probabilities for all 200 options. The model can spell missing words [letter by letter](examples/zebra.json). It can also misspell, repeat or stop early.
 - **History.** Local saving is off by default. To keep a conversation, export JSON before reloading or closing, or enable local history in settings. On Windows, saved chats live in `%LOCALAPPDATA%\OneOf200\History`. You can import a JSON recording to inspect it again.
 
+Local history is limited to 300 turns and 16 MiB per chat. Larger JSON exports can be opened after a size warning. Keep them as files and export any updates manually.
+
 Live requests send Google the prompt, conversation context, partial reply and options. Temporary failures can trigger up to two retries. A request already sent may count even if you stop. Check [pricing](https://aistudio.google.com/docs/pricing#gemini-decision-2) and [limits](https://aistudio.google.com/docs/rate-limits#gemini-decision-2). Review exported prompts, context and answers before sharing.
 
 ## Run from source

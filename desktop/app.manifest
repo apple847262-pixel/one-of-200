@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity name="OneOf200.Studio"
-                    version="1.0.0.0"
+                    version="1.0.1.0"
                     processorArchitecture="amd64"
                     type="win32" />
   <description>赤石科技 · 大模型复健中心 / One of 200</description>

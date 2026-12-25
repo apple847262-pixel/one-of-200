@@ -103,6 +103,23 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.op("get", id=self.chat["id"]), self.chat)
         self.assertEqual(list(self.folder.iterdir()), [self.file])
 
+    def test_cache_validates_edits_and_never_replaces_full_reads(self):
+        import os
+        self.op("put", chat=self.chat)
+        with patch.object(self.store, "_validate", wraps=self.store._validate) as verify:
+            self.op("list")[0]["title"] = "Do not change the cached result"
+            self.assertEqual(self.op("list")[0]["title"], self.chat["title"])
+            self.assertEqual(verify.call_count, 0)
+            self.assertEqual(self.op("get", id=self.chat["id"]), self.chat)
+            self.assertEqual(verify.call_count, 1)
+            st = self.file.stat()
+            self.file.write_bytes(self.file.read_bytes().replace(b"Hello", b"HELLO", 1))
+            os.utime(self.file, ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertEqual(self.op("list")[0]["title"], self.chat["title"].replace("Hello","HELLO"))
+            self.assertEqual(verify.call_count, 2)
+            self.file.write_bytes(b"{}")
+            self.assertEqual(self.op("list"), [])
+
     def test_concurrent_reads_and_writes(self):
         self.op("put", chat=self.chat)
         def task(n):
