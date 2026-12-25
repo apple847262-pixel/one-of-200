@@ -260,3 +260,25 @@ html:lang(zh) #score{height:81px}
 }
 @media(max-width:460px){.brand{font-size:20px;letter-spacing:-1px}.brand img{height:23px;width:23px}nav{gap:9px}#aboutBtn{font-size:12px}#historyBtn{font-size:12px}#source{font-size:10px!important}}
 @media(max-width:380px){.brand{font-size:18px;gap:4px}html:lang(zh) .brand{font-size:19px}nav{gap:6px}#historyBtn{padding:0 6px}#aboutBtn{font-size:11px}#stamp svg{width:67px}.brand img{height:21px;width:21px}}
+
+#slogan span{text-wrap:balance}
+#surprise { color:var(--red); white-space:nowrap }
+#surprise:hover:not(:disabled) { color:var(--ink) }
+#promptTip { display:flex; align-items:center; gap:10px; justify-content:space-between;
+  font-size:13px; color:var(--sub); padding:5px 0 0; border-top:1px dashed var(--line) }
+#promptTip button { flex:none; color:var(--red); font-size:13px; min-height:24px }
+@media(max-width:510px) {
+  .composer > .row:first-child .linebtns { gap:9px }
+  .composer > .row:first-child .linebtns button { gap:4px }
+  #promptTip { font-size:12px }
+}
+@media(max-width:390px) {
+  .composer > .row:first-child .linebtns { gap:8px }
+  .composer > .row:first-child .linebtns button { font-size:12px }
+  .composer > .row:first-child .linebtns #new svg { display:none }
+}
+@media(max-width:350px) {
+  .composer > .row:first-child .linebtns #settingsBtn svg { display:none }
+  .composer > .row:first-child { gap:4px }
+  .composer > .row:first-child .linebtns { gap:6px }
+}

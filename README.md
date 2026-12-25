@@ -2,6 +2,8 @@
 
 [简体中文 · 赤石科技大模型复健中心](README.zh-CN.md)
 
+**[Download OneOf200.exe for Windows x64](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [All releases](https://github.com/apple847262-pixel/one-of-200/releases)
+
 Can a multiple-choice model write a sentence? This experiment gives **Gemini Decision 2** a keyboard with 200 keys. Every time it picks one, the harness appends that piece to the answer and asks the same question again.
 
 In [one recorded run](examples/zebra.json), the prompt was *Write exactly the lowercase word zebra and nothing else.* The vocabulary has no `zebra` key.
@@ -12,9 +14,18 @@ z  →  e  →  b  →  r  →  a  →  <EOS>
 
 Six decisions, 7,007 input tokens, zero generated output tokens. The visible answer is the sequence of selections.
 
+## Windows desktop
+
+Double-click `OneOf200.exe` and select **EN** in the top right. The app opens in its own window with a private Python runtime. No separate Python install, terminal or browser tab is needed.
+
+- **Requirements** — Windows 10 or 11 x64, .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+- **First launch** — The app unpacks its files under `%LOCALAPPDATA%\OneOf200`. Closing the window stops its local worker.
+- **No key included** — Without configured credentials, you can replay the eight bundled runs offline. Open **Runs**, select a recording and press **Replay**. For live requests, [configure your key](#go-live) and reopen the app.
+- **Unsigned build** — Keep Windows protections enabled. If you prefer to build the executable yourself, [follow the build instructions](#build-and-test-the-windows-app).
+
 ![One of 200 studio](docs/studio.png)
 
-## Try it offline
+## Run the browser version from source
 
 Download and extract the repository. Open a terminal in the folder containing `app.py`. You need Python 3.11 or newer and a modern browser. The app uses the Python standard library and plain JavaScript.
 
@@ -33,9 +44,11 @@ Open **Runs**, choose a recording and press **Replay**. Select any piece below t
 
 The recorded runs used the [Gemini Developer API](https://aistudio.google.com/docs/decisions-api). Set `GEMINI_DEV_API_KEY` or `GEMINI_API_KEY` in your environment. Keep keys out of source files, shell history and shared screenshots.
 
-Start the studio with `python app.py --provider developer`. On macOS or Linux, use `python3` throughout. On Windows, you can also double-click `start.cmd` to use automatic provider selection.
+Reopen `OneOf200.exe` for the desktop app. To launch the browser version from source, run `python app.py --provider developer`. On macOS or Linux, use `python3` throughout. On Windows, double-clicking `start.cmd` opens the browser version with automatic provider selection.
 
-Enter a short prompt. **Step** requests one decision. **Run live** continues the loop. Use the run settings to adjust the step limit, pacing and repetition guard. Select **Follow up** to carry the conversation into the next prompt. **Continue** resumes an interrupted run, including a previously imported trace from the same provider. Raise the step limit first if the run reached its limit.
+Enter a short prompt or select **Surprise** to draw from ten shuffled questions. Drawing a question only fills the editor. **Undo** restores your draft.
+
+**Step** requests one decision. **Run live** continues the loop. Use the run settings to adjust the step limit, pacing and repetition guard. Select **Follow up** to carry the conversation into the next prompt. **Continue** resumes an interrupted run, including a previously imported trace from the same provider. Raise the step limit first if the run reached its limit.
 
 Export a PNG receipt or a JSON record with all 200 probabilities for each decision.
 
@@ -83,3 +96,21 @@ Use a single-turn trace with 1–511 decisions that ended at the step limit, on 
 Use `python stats.py` to summarize all eight bundled runs or `python stats.py my-run.json` to inspect an export. API time counts successful requests, excluding pacing and retry delays.
 
 The model can misspell words, repeat itself or stop too soon. Short tasks make those choices easy to inspect. To run the offline test suite, use `python -m unittest discover -s tests -v`.
+
+## Build and test the Windows app
+
+From the repository root on Windows x64, use Python 3.11+ and the C# compiler included with .NET Framework 4.8. The [build script](desktop/build.py) downloads pinned CPython and WebView2 SDK packages and checks their SHA-256 hashes before packaging.
+
+```powershell
+python desktop/build.py --out dist/OneOf200.exe
+$check = Start-Process -FilePath .\dist\OneOf200.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
+$check.ExitCode
+```
+
+Exit code `0` means the hidden window loaded all 200 keys and the recorded `hello world!` response. The smoke test skips credential lookup and makes no model requests. For a visible replay-only session, run `.\dist\OneOf200.exe --offline`.
+
+For an offline build, supply both pinned packages with `--python-zip PATH` and `--webview-package PATH`. The same hash checks apply.
+
+## License
+
+The project uses the [MIT License](LICENSE). The Windows executable bundles CPython and WebView2 SDK components under their own licenses. See [third-party notices](desktop/THIRD_PARTY.md) for versions, upstream packages and the locations of their license files.

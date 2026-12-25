@@ -1,0 +1,62 @@
+name: Windows desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'desktop/**'
+      - 'web/**'
+      - '*.py'
+      - 'vocab/**'
+      - 'examples/**'
+      - 'LICENSE'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Build the standalone Windows application
+        run: python desktop/build.py --out dist/OneOf200.exe
+      - name: Check the native window and local recording offline
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path -LiteralPath 'dist/OneOf200.exe').Path
+          $app = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
+          try {
+            if (!$app.WaitForExit(50000)) {
+              $app.Kill($true)
+              throw 'Offline desktop smoke test timed out after 50 seconds.'
+            }
+            if ($app.ExitCode -ne 0) {
+              throw "Offline desktop smoke test failed with exit code $($app.ExitCode)."
+            }
+          } catch {
+            $locations = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA)
+            $runtime = foreach ($root in $locations) {
+              Get-ChildItem -Path "$root\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" -ErrorAction SilentlyContinue
+            }
+            if (!$runtime) {
+              Write-Output '::error::No Evergreen WebView2 Runtime found in the usual runner locations. The app bundles the WebView2 loader but requires the system runtime to render its window.'
+            }
+            throw
+          } finally {
+            $app.Dispose()
+          }
+      - name: Upload the tested executable
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/OneOf200.exe
+          archive: false
+          if-no-files-found: error

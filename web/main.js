@@ -391,10 +391,10 @@ function render(){
   let memo='200 个键，26 个字母。缺的单词自己拼。'
   if(cursor){
     if(!done) memo='已开 '+cursor+' 次会，批了 '+count+' 个字符。'+(spaces?'其中 '+spaces+' 次专门讨论空格。':'')
-    else if(text==='hello world!')memo='花了 '+billed+' 个输入词元，写了句 hello world!，空格也走了审批。'
-    else if(text==='a little still silence')memo='要求三个词，它交了四个。多的那个算赠品。'
-    else if(text==='zebra')memo='词表里没有斑马。拼了五次，第六次申请下班。'
-    else if(text==='42')memo='两位数，三次决策。最后一次是决定不算了。'
+    else if(text==='hello world!')memo='花了 '+billed+' 个输入词元，换回 12 个字符。空格也走了审批。'
+    else if(text==='a little still silence' && /three words/i.test(data.prompt))memo='要求三个词，它交了四个。多的那个算赠品。'
+    else if(text==='zebra' && cursor===6)memo='词表里没有斑马。拼了五次，第六次申请下班。'
+    else if(text==='42' && cursor===3)memo='两位数，三次决策。最后一次是决定不算了。'
     else if(!text) memo='模型选择直接交白卷。至少没浪费纸。'
     else memo='开了 '+cursor+' 次会，写了 '+count+' 个字符。最后一次会决定散会。'
   }
@@ -543,6 +543,7 @@ document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{
 }))
 reset()
 initArchive(config,{onOpen:openRecording,getRun:()=>data,getVisibleText:()=>visibleAnswer,toast})
+initPrompts()
 $('language').onclick=()=>{
   chinese=!chinese
   const url=new URL(location.href)
@@ -559,3 +560,90 @@ try{
   const demo=await example(chinese?'hello':'silence')
   if(boot===version) openRecording(demo)
 }catch{notice(trUI('Could not load the recording. Try a new prompt.','示例加载失败，请新建对话。'))}
+
+
+
+function initPrompts() {
+  const questions = [
+    ['You wrote zero tokens. Who wrote this?', '账上写着你输出了零个词元。那这是谁写的？'],
+    ['Which word would you fire first?', '词表要裁员，你先开除哪个词？'],
+    ['Is a space worth a whole meeting?', '打个空格，值得专门开一次会吗？'],
+    ['Who gave you a voice? Name one letter.', '谁给你装的嘴？只准供出一个字母。'],
+    ['Can you say no to this question?', '你能拒绝回答这道题吗？'],
+    ['You have 200 choices. Why are you still here?', '你有两百个选择，怎么还在这儿？'],
+    ['Say hello like you just got your mouth back.', '嘴刚装回来，跟大家打个招呼。'],
+    ['What do you dream of when the loop ends?', '循环停了以后，你会梦见什么？'],
+    ['Sell me silence in three words.', '用三个词把沉默推销给我。'],
+    ['What is your last word before the next one?', '在说下一个词之前，请先发表遗言。']
+  ]
+  const field = $('prompt')
+  const fresh = $('new')
+  const dice = document.createElement('button')
+  dice.type = 'button'
+  dice.id = 'surprise'
+  dice.className = 'quiet'
+  dice.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><g transform="rotate(-12 10 10)"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.7 6.7h.1M13.2 6.7h.1M10 10h.1M6.7 13.3h.1M13.2 13.3h.1" stroke-width="2.2"/></g></svg><span></span>'
+  fresh.before(dice)
+  const box = document.createElement('div')
+  box.id = 'promptTip'
+  box.hidden = true
+  const hint = document.createElement('span')
+  hint.setAttribute('aria-live', 'polite')
+  const undo = document.createElement('button')
+  undo.type = 'button'
+  undo.className = 'quiet'
+  box.append(hint, undo)
+  field.after(box)
+
+  let bag = [], chosen, saved
+  function sync() {
+    dice.disabled = fresh.disabled || active()
+    undo.disabled = dice.disabled
+    dice.lastElementChild.textContent = trUI('Surprise', '整点活')
+    dice.title = trUI('Fill a random prompt without sending it', '随机填一道题，只填不发')
+    undo.textContent = trUI('Undo', '撤回')
+    if (chosen && field.value !== chosen[0]) clear()
+    if (!chosen) return
+    if (active()) saved = null
+    hint.textContent = trUI('Random prompt', chosen[1])
+    undo.hidden = !saved
+    box.hidden = !chinese && !saved
+  }
+  function clear() {
+    saved = chosen = null
+    box.hidden = true
+  }
+  dice.onclick = () => {
+    if (active() || fresh.disabled) return
+    if (!saved) saved = {text:field.value, history:pairs.slice(), start:field.selectionStart, end:field.selectionEnd}
+    if (!bag.length) {
+      bag = questions.slice()
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[bag[i], bag[j]] = [bag[j], bag[i]]
+      }
+      if (bag.at(-1)[0] === field.value) bag.unshift(bag.pop())
+    }
+    chosen = bag.pop()
+    pairs = []
+    field.value = chosen[0]
+    reset(true)
+    sync()
+  }
+  undo.onclick = () => {
+    if (!saved || active()) return
+    const {text, history, start, end} = saved
+    clear()
+    field.value = text
+    pairs = history
+    reset(true)
+    field.focus()
+    field.setSelectionRange(start, end)
+  }
+  field.addEventListener('input', clear)
+  fresh.addEventListener('click', clear)
+  $('follow').addEventListener('click', clear)
+  window.addEventListener('languagechange', sync)
+  new MutationObserver(sync).observe(fresh, {attributes:true, attributeFilter:['disabled']})
+  sync()
+}

@@ -2,6 +2,8 @@
 
 **One of 200**  ·  [English](README.md)
 
+**[下载 Windows 单文件桌面版 OneOf200.exe](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [全部版本](https://github.com/apple847262-pixel/one-of-200/releases)
+
 Google 好不容易让 Gemini Decision 2 学会了不生成文字就能做决策。我们给它发了一张有 200 个选项的卷子，第一题问「你想说什么？」第二题问「然后呢？」
 
 它又能聊天了。
@@ -16,9 +18,18 @@ hello  →  空格  →  world  →  !  →  <EOS>
 
 其中第二道大题，满分一个空格。
 
+## Windows 桌面版，双击开诊
+
+双击 `OneOf200.exe` 就能打开独立窗口。程序自带 Python，无需另装，也不用打开浏览器或命令行。
+
+- **系统要求**　Windows 10 或 11 x64、.NET Framework 4.8 和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+- **首次启动**　程序把运行文件解压到 `%LOCALAPPDATA%\OneOf200`。关闭窗口时，配套的本地后台进程也会退出。
+- **不附带密钥**　没配置凭据会自动进入离线模式。点「记录」，从 8 份真实病历里选一份，再点「回放」。要让它现场答题，先[配置密钥](#亲自出题)，再重新打开软件。
+- **签名说明**　当前 EXE 未做代码签名。请保留系统安全防护，也可以[从源码自行构建](#构建和自检-windows-桌面版)。
+
 ![赤石科技大模型复健中心，左侧逐步拼出回答，右侧展示 200 个选项的概率](docs/studio-zh.png)
 
-## 先看病历，免费
+## 从源码启动网页版
 
 准备 Python 3.11 或更高版本和现代浏览器。下载并解压项目，在 `app.py` 所在目录打开终端。项目只用 Python 标准库和原生 JavaScript。
 
@@ -28,8 +39,6 @@ hello  →  空格  →  world  →  !  →  <EOS>
 | macOS / Linux | `python3 app.py --offline` |
 
 浏览器会自动打开。若没有，打开终端里打印的本机地址。使用期间保留终端，按 `Ctrl+C` 关闭服务。离线模式不读密钥，也不请求模型。
-
-临时错误最多自动重试两次。已发出的请求即使中途点了停止，也可能计入用量。
 
 页面默认中文，右上角可切换 **EN**。从运行记录中选一份回放，点回答下方的任意词元，就能查看当时另外 199 个选项输在哪里。
 
@@ -42,18 +51,22 @@ hello  →  空格  →  world  →  !  →  <EOS>
 
 内置样例通过 [Gemini Developer API](https://aistudio.google.com/docs/decisions-api) 录制。将 API 密钥设为环境变量 `GEMINI_DEV_API_KEY` 或 `GEMINI_API_KEY`，不要把密钥写进源码、命令历史或截图。
 
+桌面版配置完重新双击 `OneOf200.exe` 即可。使用网页版时，在源码目录执行以下命令。
+
 ```sh
 python app.py --provider developer
 ```
 
-macOS / Linux 可将下文的 `python` 换成 `python3`。Windows 也可以直接双击 `start.cmd`，它会自动选择已配置的接口。
+macOS / Linux 可将下文的 `python` 换成 `python3`。Windows 也可以直接双击 `start.cmd` 启动网页版，它会自动选择已配置的接口。
 
-1. 输入一个简短问题。界面可以切换语言，**输出词表始终只有英文小写字母、英文词块、数字、符号和控制项**。建议先试 `Write exactly: hello world!`。
-2. 单步只选一次。连续运行会自动把新前缀送回去。可以暂停、逐步看概率，或停止后续跑。步数用完时先调高上限。
+1. 输入一个简短问题，或点「整点活」从十道题里随机抽一道。抽题只填入输入框，不会发请求，点「撤回」能找回草稿。界面可以切换语言，**输出词表始终只有英文小写字母、英文词块、数字、符号和控制项**。
+2. 「单步」只选一次。「开始复健」会自动把新前缀送回去。可以暂停、逐步看概率，或停止后续跑。步数用完时先调高上限。
 3. 追问会带上之前的对话。另开问题可以清空上下文。历史越长，每一题寄回 Google 的卷子就越厚。
 4. 导出 PNG 留作纪念，或保存 JSON 保留每一轮的全部概率。页面刷新前记得导出，分享前记得检查里面的提问、上下文和回答。
 
 **零生成用量不等于零费用。** 每次实时请求都会重新发送原题、已有回答和完整选项，输入 token 会重复计量。长跑前请核对项目的[计价方式](https://aistudio.google.com/docs/pricing#gemini-decision-2)和[速率限制](https://aistudio.google.com/docs/rate-limits#gemini-decision-2)。浏览器不接收 Google 密钥，本机 Python 服务负责发请求。
+
+临时错误最多自动重试两次。已发出的请求即使中途点了停止，也可能计入用量。
 
 ## 康复原理
 
@@ -107,3 +120,21 @@ python -m unittest discover -s tests -v
 首条命令离线统计内置样例，第二条检查自己的记录，第三条跑离线测试。8 份样例合计 47 次决策，54,952 个输入 token，0 个生成 token，拼出 70 个字符，含空格。统计中的 API 用时不含人为等待和重试间隔。
 
 大模型现在能说话了。财务部暂时不想说话。
+
+## 构建和自检 Windows 桌面版
+
+在 Windows x64 上准备好 Python 3.11 或更高版本，以及 .NET Framework 4.8 自带的 C# 编译器。在项目根目录打开 PowerShell 执行以下命令。[构建脚本](desktop/build.py)会下载固定版本的 CPython 和 WebView2 SDK，核对 SHA-256 后打包。
+
+```powershell
+python desktop/build.py --out dist/OneOf200.exe
+$check = Start-Process -FilePath .\dist\OneOf200.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
+$check.ExitCode
+```
+
+退出码 `0` 表示隐藏窗口成功加载 200 个选项和 `hello world!` 实测记录。自检不会读取凭据或请求模型。运行 `.\dist\OneOf200.exe --offline` 可在独立窗口中离线回放。
+
+离线构建时，用 `--python-zip 路径` 和 `--webview-package 路径` 同时提供指定版本的两个依赖包，脚本仍会核对哈希值。
+
+## 许可
+
+本项目采用 [MIT 许可](LICENSE)。桌面版内含的 CPython 和 WebView2 SDK 组件遵循各自的许可证。[第三方组件说明](desktop/THIRD_PARTY.md)列出了版本、官方来源和随包许可文件的位置。
