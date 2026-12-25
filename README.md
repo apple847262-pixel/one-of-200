@@ -1,6 +1,6 @@
 # One of 200
 
-[简体中文](README.zh-CN.md) · **[Download for Windows x64](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [Releases](https://github.com/apple847262-pixel/one-of-200/releases)
+[简体中文](README.zh-CN.md) · **[Download for Windows x64](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [▶ Watch on Bilibili (68s, Chinese)](https://www.bilibili.com/video/BV1faSGzkEKP/) · [Releases](https://github.com/apple847262-pixel/one-of-200/releases)
 
 One of 200 is a chat harness for **Gemini Decision 2**. Each request asks one multiple-choice question. The harness appends the selected piece to the reply, then sends the prompt and the full reply so far back to the model. You can run continuously or inspect one decision at a time.
 

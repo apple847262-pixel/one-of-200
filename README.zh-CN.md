@@ -1,6 +1,6 @@
 # One of 200
 
-[English](README.md) · **[下载 Windows x64 桌面版](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [全部版本](https://github.com/apple847262-pixel/one-of-200/releases)
+[English](README.md) · **[下载 Windows x64 桌面版](https://github.com/apple847262-pixel/one-of-200/releases/latest/download/OneOf200.exe)** · [▶ 在 B 站看演示（68 秒）](https://www.bilibili.com/video/BV1faSGzkEKP/) · [全部版本](https://github.com/apple847262-pixel/one-of-200/releases)
 
 One of 200 是为 **Gemini Decision 2** 设计的对话工具。每轮只发一道 200 选 1 的题。程序把模型选中的词或字符接在回答末尾，再把原问题和已写出的完整回答发回去。你可以连续运行，也可以逐步查看模型的选择。
 
