@@ -1,0 +1,51 @@
+name: Offline tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run offline unit tests
+        run: python -B -X utf8 -m unittest discover -s tests -v
+
+  javascript:
+    name: Browser module syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check all JavaScript files as ES modules
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          scripts=(**/*.js)
+          (( ${#scripts[@]} > 0 ))
+          for script in "${scripts[@]}"; do
+            echo "Checking $script"
+            node --check --input-type=module < "$script"
+          done

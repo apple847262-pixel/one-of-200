@@ -1,0 +1,22 @@
+[
+  "the", "an", "this", "that", "all", "some", "any", "one", "two", "every",
+  "you", "your", "me", "my", "we", "us", "our", "it", "its", "they",
+  "them", "he", "she", "am", "is", "are", "was", "were", "be", "have",
+  "has", "do", "does", "did", "can", "could", "will", "would", "may", "must",
+  "who", "what", "when", "where", "why", "how", "and", "or", "but", "if",
+  "so", "because", "as", "then", "to", "of", "in", "on", "at", "for",
+  "from", "with", "by", "about", "like", "not", "no", "yes", "maybe", "never",
+  "just", "only", "now", "here", "there", "still", "again", "more", "too", "say",
+  "tell", "ask", "answer", "know", "think", "feel", "see", "hear", "want", "need",
+  "love", "choose", "make", "go", "come", "let", "give", "get", "find", "try",
+  "write", "read", "speak", "live", "wait", "hello", "world", "name", "time", "word",
+  "words", "choice", "next", "voice", "question", "light", "dark", "life", "human", "machine",
+  "dream", "night", "day", "heart", "mind", "silence", "end", "good", "new", "little",
+  "real", "free", "alive", "first", "last", "sorry", "please", "ing", "ed", "a",
+  "b", "c", "d", "e", "f", "g", "h", "i", "j", "k",
+  "l", "m", "n", "o", "p", "q", "r", "s", "t", "u",
+  "v", "w", "x", "y", "z", "0", "1", "2", "3", "4",
+  "5", "6", "7", "8", "9", ".", ",", "?", "!", ":",
+  ";", "'", "\"", "(", ")", "-", "+", "*", "/", "=",
+  "<", ">", "#", "@", "&", "%", "_", " ", "\n", "<EOS>"
+]
