@@ -149,13 +149,25 @@ class HarnessTests(unittest.TestCase):
         for raw, header, wait in [(b"PerDay", "20", 0), (b"daily", "", 0),
                                   (b'{"retryDelay":"3.2s"}', None, 4),
                                   (b"busy", "NaN", 12), (b"busy", "1e999", 12),
-                                  (b"busy", "0", 2), (b"busy", "999", 120)]:
+                                  (b"busy", "0", 2), (b"busy", "999", 0)]:
             exc = h.api_error(429, raw, header)
             self.assertEqual((exc.status, exc.retry_after), (429, wait))
         for code in [400, 401, 403, 404, 408, 500, 502, 503, 504]:
             exc = h.api_error(code, b"private-provider-detail", None)
             self.assertNotIn("private-provider-detail", str(exc))
             self.assertEqual(exc.retry_after > 0, code == 408 or code >= 500)
+
+    @patch("harness.time.time", return_value=0.25)
+    def test_retry_after(self, _clock):
+        for code in (408, 429, 500, 502, 503, 504):
+            for header in ("120", "Thu, 01 Jan 1970 00:02:00 GMT"):
+                self.assertEqual(h.api_error(code, b"", header).retry_after, 120)
+            for header in ("121", "Thu, 01 Jan 1970 00:02:01 GMT"):
+                exc = h.api_error(code, b"", header)
+                self.assertEqual(exc.retry_after, 0)
+                self.assertIn("try again later", str(exc))
+            for header in ("NaN", "Infinity", "1e999"):
+                self.assertEqual(h.api_error(code, b"", header).retry_after, 12 if code == 429 else 3)
 
     def test_transport_body_and_retry_keep_the_same_prefix(self):
         self.network.side_effect = None

@@ -1,166 +1,453 @@
-import {showChoices} from './visuals.js'
-import {initArchive, remember, example} from './archive.js'
+import {Loop} from './engine.js'
+import {makePrompt, readPrompt, readRuns, chatFile} from './store.js'
+import {createLibrary} from './library.js'
+import {paintPanel} from './panel.js'
 
-// Match cli.py's compact transcript and Python's Unicode code point count.
-const limit = 8000
-const lead = 'Answer the latest question in this conversation.\n'
-const length = text => Array.from(text).length
-const validPair = pair => pair && typeof pair.user === 'string' && pair.user.trim() &&
-  typeof pair.assistant === 'string'
-
-function makePrompt(pairs, question) {
-  if (typeof question !== 'string' || !Array.isArray(pairs) || !pairs.every(validPair))
-    throw new TypeError('Expected a question and complete conversation turns.')
-  if (length(question) > limit) throw new RangeError('Question exceeds 8,000 characters.')
-
-  const head = lead + '{"history":['
-  const tail = '],"question":' + JSON.stringify(question) + '}'
-  const rows = pairs.map(({user, assistant}) => JSON.stringify({user, assistant}))
-  let remaining = limit - length(head) - length(tail)
-  let omitted = rows.length
-  while (omitted) {
-    const size = length(rows[omitted - 1]) + (omitted === rows.length ? 0 : 1)
-    if (size > remaining) break
-    remaining -= size
-    omitted--
-  }
-  const prompt = omitted === rows.length ? question : head + rows.slice(omitted).join(',') + tail
-  return {prompt, pairs: pairs.slice(omitted), omitted}
+const $ = id => document.getElementById(id)
+const root = $('studio'), field = $('prompt'), feed = $('feed')
+const icons = {
+  panel:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 4v16',
+  new:'M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M11 10 18 3a2.1 2.1 0 0 1 3 3l-7 7-4 1z',
+  open:'M3 9V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2M3 10h19l-3 10H5a2 2 0 0 1-2-2z',
+  gear:'M10 3h4l.5 2 2 .8 2-.8 2 3-1.3 1.8.3 2.2 1.5 1.5-1 3.5-2.3.2-1.6 1.4-.1 2.4h-8l-.1-2.4-1.6-1.4L4 17l-1-3.5L4.5 12l.3-2.2L3.5 8l2-3 2 .8 2-.8z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  play:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z',
+  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  inspect:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M15 4v16',
+  step:'M5 5l10 7-10 7zM19 5v14',
+  pause:'M8 5v14M16 5v14',resume:'M6 4l13 8-13 8z',
+  stop:'M6 6h12v12H6z',send:'M12 20V4m-7 7 7-7 7 7',
+  copy:'M8 8H19V20H8zM15 5V3H4v12h1',
+  close:'M6 6l12 12M6 18 18 6',
+  chat:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 1-2z',
+  tune:'M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  replay:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+  trash:'M3 6h18M9 3h6M6 6l1 15h10l1-15M10 10v7m4-7v7'
 }
-
-function readPrompt(raw) {
-  const plain = {question: raw, pairs: []}
-  if (typeof raw !== 'string' || !raw.startsWith(lead) || length(raw) > limit) return plain
-  try {
-    const {history, question} = JSON.parse(raw.slice(lead.length))
-    if (!Array.isArray(history) || !history.length || !history.every(validPair) ||
-        typeof question !== 'string' || !question.trim()) return plain
-    // Reject unexpected properties, duplicate keys and noncanonical encodings.
-    if (makePrompt(history, question).prompt !== raw) return plain
-    return {question, pairs: history}
-  } catch {
-    return plain
-  }
+const labels = {
+  new:['新建对话','New chat'],open:['导入对话','Import chat'],examples:['示例回放','Examples'],
+  collapse:['收起侧栏','Collapse sidebar'],expand:['展开侧栏','Open sidebar'],close:['关闭','Close'],
+  settings:['设置','Settings'],recent:['最近对话','Recent chats'],download:['导出对话 JSON','Export chat JSON'],
+  inspect:['决策详情','Decision details'],greeting:['今天想聊什么？','What’s on your mind?'],
+  step:['单步选择','Single step'],pause:['暂停','Pause'],send:['发送','Send'],stop:['停止','Stop'],resume:['继续','Resume'],
+  language:['界面语言','Language'],limit:['每轮决策上限','Decisions per reply'],pace:['额外等待时间','Delay between decisions'],
+  fast:['无','None'],guard:['复读保护','Repetition guard'],persist:['在本机保存对话','Save chats on this device'],
+  privacy:['开启后，新消息和决策记录会保存在此设备。关闭不会删除已保存的对话。','New messages and decisions are stored locally when enabled. Disabling this keeps previously saved chats.'],
+  controls:['生成设置','Generation settings'],apply:['保存','Save'],copy:['复制回答','Copy response'],copied:['已复制','Copied'],
+  demoTip:['来自真实请求。回放时不调用模型。','Recorded decisions. Playback makes no model requests.'],
+  cost:['每次决策都会向 Google 发送问题、对话上下文、已选文字和完整词表。输入按次计量，可能收费。','Each live step sends Google the question, conversation context, current prefix and vocabulary. Input is metered on each request and may incur charges.'],
+  about:['每次从 200 项里选一个英文词、字母、数字或符号，直到选中结束符。','Each step selects one English word, letter, digit or symbol from 200 options until the model chooses EOS.'],
+  placeholder:['输入消息，回答使用英文词表','Message Decision 2 · English output'],
+  wait:['正在选择…','Choosing…'],paused:['已暂停','Paused'],stopped:['已停止','Stopped'],limitEnd:['已到步数上限','Step limit reached'],repetition:['已触发复读保护','Repetition guard'],
+  cont:['续跑','Continue'],right:['查看详情','Details'],replay:['回放','Replay'],clear:['从本机移除对话','Remove chat from this device'],
+  none:['暂无对话','No conversations'],err:['请求中断','Request interrupted'],blank:['没有文字输出','No text selected']
 }
-
-function renderContext(container, pairs, onClear) {
-  const expanded = container.querySelector('details')?.open
-  container.replaceChildren()
-  container.hidden = !pairs.length
-  if (!pairs.length) return
-  function add(parent, tag, cls, text) {
-    const el = document.createElement(tag)
-    if (cls) el.className = cls
-    if (text !== undefined) el.textContent = text
-    parent.append(el)
-    return el
-  }
-  const details = add(container, 'details', 'context-details')
-  details.open = Boolean(expanded)
-  add(details, 'summary', '', trUI('Context · ' + pairs.length + (pairs.length === 1 ? ' turn' : ' turns'),'附带前文 · '+pairs.length+' 轮'))
-  const list = add(details, 'div', 'context-turns')
-  for (const {user, assistant} of pairs) {
-    const turn = add(list, 'div', 'context-turn')
-    add(turn, 'p', 'context-user', user)
-    add(turn, 'p', 'context-assistant', assistant)
-  }
-  if (typeof onClear === 'function') {
-    const clear = add(container, 'button', 'context-clear quiet', trUI('Clear context','清空前文'))
-    clear.type = 'button'
-    clear.onclick = onClear
-  }
+let config
+try {
+  const res=await fetch('/api/config')
+  if(!res.ok)throw new Error()
+  config=await res.json()
+} catch {
+  $('notice').textContent='无法连接本地服务，请重新启动应用。 / Restart the local application.'
+  throw Error('Local service unavailable')
 }
-
-
-// Capture only the original UI labels, never model output, user input or history.
-function translateStatic(chinese) {
-  if (!translateStatic.entries) {
-    const labels = new Map(Object.entries({
-      'How it works': '原理说明',
-      'Runs': '记录',
-      'Your prompt': '你的提问',
-      'New': '新对话',
-      'Stop': '停止',
-      'Step': '单步',
-      'Response': '模型口供',
-      'Follow up': '追问',
-      'Export': '导出',
-      'Continue': '续跑',
-      'Decisions': '决策次数',
-      'Input tokens': '输入词元',
-      'Output tokens': '输出词元',
-      'API time': '接口耗时',
-      'Decision trace': '决策轨迹',
-      'Token ID × step': '词元编号 × 步数',
-      'Vocabulary': '英文词表',
-      'Low': '低',
-      'High': '高',
-      'Top choices': '本轮候选',
-      'ONE OF 200 / ENGLISH': 'ONE OF 200  /  英文词表',
-      'Review a recording without sending a request.': '回放只读本地记录，不调用模型。旧话重提，分文不取。',
-      'Recorded examples': '实测档案',
-      'Open JSON': '导入 JSON',
-      'Run settings': '复健设置',
-      'Step limit': '步数上限',
-      '1–512 decisions per run, including the end marker.': '每次最多走 1–512 步。决定闭嘴也算一步。',
-      'Pacing': '决策间隔',
-      'As fast as possible': '全速 · 不等了',
-      'Live · +0.25 s': '正常 · 等 0.25 秒',
-      'Slow · +0.75 s': '慎重 · 等 0.75 秒',
-      'Gentle · +1.6 s': '逐级审批 · 等 1.6 秒',
-      'Extra time between live requests. Slower runs can help with rate limits.': '每次收到结果后额外等待的时间。遇到限流时，可以调慢一点。',
-      'Stop persistent repetition': '连续复读时停机',
-      'Stops the loop without changing any selection.': '只负责喊停，已经选出来的字一律保留。',
-      'Done': '确定',
-      'Export this run': '导出本次记录',
-      'Includes your prompt and the full recorded response.': '导出会包含提问、上下文和完整回答。分享前记得检查隐私。',
-      'Print a receipt': '开具返厂维修单',
-      'Save all probabilities': '保存每一步的全部概率',
-      'One of 200': '技术事故报告',
-      'A classifier plays a writer. Gemini Decision 2 gets a single multiple-choice question with the same 200 options every time.': '谷歌让 Gemini Decision 2 做选择题。赤石科技连夜出题，把它的写字功能焊了回去。',
-      'Send your prompt and the exact answer so far.': '把你的问题和它已经写出的原文一起发回去。',
-      'Append the selected word, letter, digit, space or symbol. The model can spell missing words.': '每轮从同一张 200 项英文词表里选一项，原样接在末尾。缺词就逐个拼字母，连空格也要单独审批。',
-      'Repeat until it selects': '反复出题，直到它选中结束符',
-      ', hits a limit or you stop it.': '、达到步数上限，或你手动叫停。',
-      'The API reports zero generated tokens. It still counts the full input on every step. Live runs use your configured Google project and may incur charges.': '接口记录的输出词元是零。每一步的完整输入仍会计入用量，实时运行会使用你配置的 Google 项目，可能产生费用。',
-      'Use Follow up to include the previous turns in your next prompt. New starts a fresh conversation.': '点「追问」带上前面的对话，点「新对话」从头开始。',
-      'Click a token under the answer to inspect its decision. The grid shows the probabilities for that step. A replay uses stored data only.': '点击回答下方的词元，就能在词表里查看那一步全部选项的概率。回放只使用本地记录。',
-      'Prompts are sent to Google only during live decisions. This page keeps recent runs in memory until you reload. The key stays on your local server.': '只有实时决策才会把提问发给 Google。最近记录仅保存在当前页面内存里，刷新后会清空。密钥由本机服务保管。',
-      'Give the model a short task…': '随便问点什么，它只能用英文词表回答…',
-      'Choose exactly one next token': '请求一次，让模型只选下一个词元',
-      'Copy response': '复制当前可见的回答',
-      'Selected tokens': '已选词元',
-      'Replay recorded choices locally': '在本地回放，不调用模型',
-      'View decision': '查看决策步骤',
-      'The selected token index at each step': '每一步选中的词元编号',
-      'All 200 choices. Select a token to inspect its probability.': '全部 200 个选项。选择一个词元查看它的概率。',
-      'Close': '关闭'
-    }))
-    const entries = []
-    const skip = '.brand,#brand,#language,#lang,#langToggle,#locale,#run,#badge,#source,#replay,#model,#connection,#settingLabel,#foot,#answer,#prompt,#piecebar,#grid,#top,#context,#recent,#examples,#notice,#toast,script,style,svg'
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-    let node
-    while ((node = walker.nextNode())) {
-      if (node.parentElement.closest(skip)) continue
-      const en = node.data
-      const key = en.trim().replace(/\s+/g, ' ')
-      if (!labels.has(key)) continue
-      const element = node
-      const zh = en.replace(/\S[\s\S]*\S|\S/, labels.get(key))
-      entries.push(isChinese => { element.data = isChinese ? zh : en })
+let prefs={zh:true,save:false,limit:48,guard:true,delay:0,...config.settings}
+const param=new URLSearchParams(location.search).get('lang')
+if(param==='en'||param==='zh')prefs.zh=param==='zh'
+const phrase=(cn,en)=>prefs.zh?cn:en
+const t=k=>labels[k]?.[prefs.zh?0:1]||k
+const offline=config.provider==='offline'
+const archive=createLibrary(config)
+const sessions=new Map()
+let session,loop,focusIndex=-1,cursor=0,play=null,sequence=0,toastId,saveTimer
+const busy=()=>loop && loop.state.mode!=='done'
+const current=()=>session.runs.at(-1)
+const fresh=()=>({id:crypto.randomUUID(),updatedAt:Date.now(),title:'',runs:[],draft:''})
+function icon(name){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  path.setAttribute('d',icons[name])
+  if(name==='stop')path.setAttribute('fill','currentColor')
+  svg.append(path);svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+  return svg
+}
+function setLabel(el,s){el.title=s;el.setAttribute('aria-label',s)}
+function add(tag,parent,cls,text){
+  const el=document.createElement(tag)
+  if(cls)el.className=cls
+  if(text!=null)el.textContent=text
+  parent.append(el)
+  return el
+}
+function action(parent,name,label,fn,cls='icon'){
+  const b=add('button',parent,cls)
+  if(name)b.append(icon(name))
+  if(cls!=='icon')b.append(document.createTextNode(label))
+  setLabel(b,label);b.onclick=fn
+  return b
+}
+function localize(){
+  document.documentElement.lang=prefs.zh?'zh-CN':'en'
+  document.querySelectorAll('[data-t],[data-i]').forEach(el=>{
+    el.replaceChildren()
+    if(el.dataset.i)el.append(icon(el.dataset.i))
+    if(el.dataset.t)el.append(document.createTextNode(t(el.dataset.t)))
+  })
+  document.querySelectorAll('[data-title]').forEach(el=>setLabel(el,t(el.dataset.title)))
+  field.placeholder=t('placeholder')
+  field.setAttribute('aria-label',t('placeholder'))
+  $('provider').textContent={developer:'Gemini Developer API',vertex:'Vertex AI',offline:phrase('离线','Offline')}[config.provider]
+  setLabel($('modelBtn'),phrase('模型与用量说明','Model and usage'))
+  $('file').setAttribute('aria-label',t('open'))
+}
+function toast(text){
+  const el=$('toast')
+  el.textContent=text;el.hidden=false;clearTimeout(toastId)
+  toastId=setTimeout(()=>el.hidden=true,2700)
+}
+function feedback(message='',error=false){
+  const el=$('notice')
+  el.textContent=message||(offline?(prefs.zh?chineseError(config.warning):config.warning):'')
+  el.classList.toggle('error',error)
+}
+function resize(){field.style.height='auto';field.style.height=field.scrollHeight+'px'}
+const mobile=matchMedia('(max-width:800px)')
+function mobileClose(){
+  const wasOpen=root.classList.contains('mobile-open')
+  root.classList.remove('mobile-open')
+  $('main').inert=false
+  $('menu').setAttribute('aria-expanded','false')
+  if(wasOpen&&mobile.matches)$('menu').focus()
+}
+mobile.addEventListener('change',mobileClose)
+function closePanel(){root.classList.remove('panel-open');$('togglePanel').setAttribute('aria-expanded','false')}
+function showPanel(index=focusIndex,step=null){
+  focusIndex=index
+  const run=session.runs[index]||null
+  cursor=step??run?.frames.length??0
+  root.classList.add('panel-open')
+  $('togglePanel').setAttribute('aria-expanded','true')
+  paintPanel($('inspector'),run,cursor,prefs.zh,{close:closePanel,seek:n=>{
+    stopPlayback()
+    showPanel(index,n)
+  }})
+}
+function save(chat){
+  if(!prefs.save||chat.sample||!chat.runs?.length)return
+  archive.put(chat).then(()=>chat.stored=true).catch(()=>toast(phrase('本机保存失败，请导出 JSON。','Local save failed. Export JSON to keep this chat.')))
+}
+async function loadSaved(){
+  if(!prefs.save)return
+  try{
+    const list=await archive.list()
+    if(prefs.save)for(const c of list)if(!sessions.has(c.id))sessions.set(c.id,{...c,stored:true})
+    sidebar()
+  }catch{toast(phrase('无法读取本机记录','Could not read local chats'))}
+}
+function sidebar(){
+  const list=$('threads')
+  list.replaceChildren()
+  for(const c of [...sessions.values()].sort((a,b)=>b.updatedAt-a.updatedAt)){
+    if(!c.title)continue
+    const row=add('div',list,'row-thread')
+    const b=add('button',row,'thread'+(c.id===session.id?' selected':''))
+    b.append(icon('chat'));add('span',b,'',c.title)
+    b.title=c.title;b.disabled=!!busy() && c.id!==session.id
+    b.onclick=async()=>{
+      if(busy())return
+      const seq=++sequence
+      try{
+        const chat=c.runs?c:await archive.get(c.id)
+        if(seq!==sequence||busy())return
+        if(!chat)throw Error()
+        if(!c.runs){chat.stored=true;chat.runs=chat.runs.map(run=>readRuns(run,config)[0]);sessions.set(chat.id,chat)}
+        switchTo(chat)
+      }catch{toast(phrase('无法打开这份记录','Could not open this recording'))}
     }
-    for (const element of document.querySelectorAll('[aria-label],[title],[placeholder]')) {
-      if (element.matches('#run') || element.closest('#context,#recent,#examples,#toast,#top,#grid button,#piecebar button')) continue
-      for (const attr of ['aria-label', 'title', 'placeholder']) {
-        const en = element.getAttribute(attr)
-        if (labels.has(en)) entries.push(isChinese => element.setAttribute(attr, isChinese ? labels.get(en) : en))
+    const rm=action(row,'trash',t('clear'),async()=>{
+      if(busy())return
+      const ok=window.confirm(phrase('移除对话「'+c.title+'」？','Remove “'+c.title+'”?'))
+      if(!ok)return
+      try{
+        if(c.stored)await archive.remove(c.id)
+        sessions.delete(c.id)
+        if(c.id===session.id)switchTo(fresh())
+        else sidebar()
+      }catch{toast(phrase('移除失败','Could not remove chat'))}
+    })
+    rm.classList.add('remove');rm.disabled=!!busy()
+  }
+  if(!list.childElementCount)add('span',list,'none',t('none'))
+}
+function titleOf(prompt){
+  return [...prompt.trim().replace(/\s+/g,' ')].slice(0,55).join('')
+}
+function switchTo(chat){
+  sequence++;stopPlayback()
+  if(session)session.draft=field.value
+  session=chat
+  loop=null
+  field.value=chat.draft||''
+  mobileClose();closePanel();feedback()
+  focusIndex=session.runs.length-1
+  sidebar();renderThread();resize()
+  if(!offline&&!mobile.matches)field.focus()
+}
+function updateButtons(){
+  const mode=loop?.state.mode,paused=mode==='paused',locked=!!busy()
+  $('step').disabled=offline||(locked?!paused:!field.value.trim())
+  $('pause').hidden=!locked
+  $('pause').disabled=mode==='pausing'
+  $('pause').replaceChildren(icon(paused?'resume':'pause'))
+  setLabel($('pause'),t(paused?'resume':'pause'))
+  $('send').disabled=offline||(!locked&&!field.value.trim())
+  $('send').replaceChildren(icon(locked?'stop':'send'))
+  setLabel($('send'),t(locked?'stop':'send'))
+  $('newChat').disabled=$('examplesBtn').disabled=$('openFile').disabled=locked
+  $('export').hidden=!session.runs.length
+  $('export').disabled=locked
+  $('togglePanel').hidden=!session.runs.length
+  $('title').textContent=session.title||''
+  root.classList.toggle('empty',!session.runs.length)
+}
+function stopPlayback(){
+  if(!play)return
+  clearTimeout(play.timer)
+  const old=play;play=null
+  if(session)paintTurn(old.index)
+}
+function replay(index){
+  if(busy())return
+  const was=play?.index===index
+  stopPlayback()
+  if(was)return
+  play={index,step:0}
+  const frame=()=>{
+    if(!play)return
+    play.step++
+    const n=play.step
+    if(n>=session.runs[index].frames.length)play=null
+    paintTurn(index)
+    if(root.classList.contains('panel-open'))showPanel(index,n)
+    if(play)play.timer=setTimeout(frame,460)
+  }
+  frame()
+}
+function paintTurn(i){
+  const run=session.runs[i]
+  const turn=$('messages').children[i]
+  if(!run||!turn)return
+  const reply=turn.querySelector('.reply'), meta=turn.querySelector('.meta')
+  const live=busy()&&i===session.runs.length-1
+  const motion=live&&loop.state.mode==='running'
+  const playing=play?.index===i
+  const frames=playing?run.frames.slice(0,play.step):run.frames
+  const text=playing?frames.map(f=>run.tokens[f.index]).filter(p=>p!=='<EOS>').join(''):run.text
+  reply.textContent=text||(!live&&run.reason==='eos'?t('blank'):'')
+  reply.classList.toggle('streaming',!!motion)
+  meta.replaceChildren()
+  if(frames.length)action(meta,null,phrase(frames.length+' 次决策',frames.length+' decisions'),()=>showPanel(i,frames.length),'link')
+  if(live){
+    if(loop.state.mode==='paused')add('span',meta,'hint',t('paused'))
+    else if(!frames.length)add('span',meta,'hint',t('wait'))
+    return
+  }
+  if(run.reason!=='eos')add('span',meta,'hint',t(({limit:'limitEnd',stopped:'stopped',error:'err',repetition:'repetition'})[run.reason]))
+  if(text)action(meta,'copy',t('copy'),async()=>{
+    try{await navigator.clipboard.writeText(text);toast(t('copied'))}catch{toast(phrase('请选中文字复制','Select the text to copy'))}
+  })
+  if(frames.length&&!busy())action(meta,playing?'pause':'replay',playing?t('pause'):t('replay'),()=>replay(i))
+  if(!offline&&!busy()&&i===session.runs.length-1&&run.provider===config.provider&&['stopped','limit','error'].includes(run.reason)&&run.frames.length<512){
+    action(meta,null,t('cont'),()=>begin(false,run),'link')
+  }
+}
+function renderThread(){
+  $('messages').replaceChildren()
+  session.runs.forEach((run,i)=>{
+    const turn=add('article',$('messages'),'turn')
+    add('div',add('div',turn,'user'),'bubble',readPrompt(run.prompt).question)
+    const output=add('div',turn,'assistant')
+    add('div',output,'reply')
+    add('div',output,'meta')
+    paintTurn(i)
+  })
+  updateButtons()
+  feed.scrollTop=feed.scrollHeight
+}
+function begin(single=false,prior=null){
+  if(offline||busy()||(!prior&&!field.value.trim()))return
+  if(prior&&prior.frames.length>=prefs.limit){
+    openPrefs()
+    $('limit').value=Math.min(512,prior.frames.length+48)
+    $('limit').focus()
+    $('limit').select()
+    $('prefs').querySelector('p').textContent=phrase('请将步数上限调至 '+prior.frames.length+' 以上，再点续跑。','Raise the step limit above '+prior.frames.length+' to continue.')
+    return
+  }
+  stopPlayback()
+  sequence++
+  const question=field.value
+  const last=current()
+  const previous=last?readPrompt(last.prompt):null
+  const pairs=previous?[...previous.pairs,{user:previous.question,assistant:last.text}]:[]
+  const q=prior?{prompt:prior.prompt}:makePrompt(pairs,question)
+  if(q.omitted)toast(phrase('已省略最早的 '+q.omitted+' 轮对话。','Omitted '+q.omitted+' older turns.'))
+  if(session.sample||last&&last.provider!==config.provider){
+    const retain=session.sample&&last?.provider===config.provider
+    const oldRuns=session.runs
+    session=fresh()
+    if(retain)session.runs=oldRuns.slice()
+    if(!prior&&previous)session.title=titleOf(question)
+  }
+  if(!session.title)session.title=titleOf(question)
+  const index=session.runs.length-(prior?1:0)
+  if(!prior){field.value='';session.draft='';resize()}
+  let first=true
+  const keep=session
+  loop=new Loop(config,state=>{
+    if(keep!==session)return
+    const nearEnd=feed.scrollTop+feed.clientHeight>=feed.scrollHeight-65
+    session.runs[index]=state.run
+    session.updatedAt=Date.now()
+    if(first){
+      first=false
+      focusIndex=index
+      sessions.set(session.id,session)
+      sidebar()
+      renderThread()
+    }
+    if(state.mode==='done'){
+      clearTimeout(saveTimer)
+      save(session)
+      sidebar()
+      const oldScroll=feed.scrollTop
+      renderThread()
+      if(!nearEnd)feed.scrollTop=oldScroll
+    }else{
+      paintTurn(index)
+      updateButtons()
+      if(nearEnd)feed.scrollTop=feed.scrollHeight
+      if(prefs.save&&(state.mode==='paused'||state.run.frames.length%8===0)&&!state.pending){
+        clearTimeout(saveTimer)
+        saveTimer=setTimeout(()=>save(keep),250)
       }
     }
-    translateStatic.entries = entries
+    if(root.classList.contains('panel-open')&&focusIndex===index)showPanel(index)
+    const msg=prefs.zh?chineseError(state.error):state.error
+    const delay=state.retryIn?phrase(' '+state.retryIn+' 秒后重试',' Retry in '+state.retryIn+' s'):''
+    feedback((msg||'')+delay,!!msg)
+  })
+  loop.start(q.prompt,{...prefs,single,prior})
+}
+function openPrefs(){
+  $('prefs').querySelector('p').textContent=t('privacy')
+  $('lang').value=prefs.zh?'zh':'en'
+  $('limit').value=prefs.limit;$('delay').value=prefs.delay
+  $('guard').checked=prefs.guard;$('persist').checked=prefs.save
+  $('prefs').showModal()
+}
+$('apply').onclick=async()=>{
+  if(!$('limit').reportValidity())return
+  const settings={zh:$('lang').value==='zh',limit:Number($('limit').value),delay:Number($('delay').value),guard:$('guard').checked,save:$('persist').checked}
+  try{
+    const result=await fetch('/api/settings',{method:'POST',headers:{'X-Performance':config.nonce,'Content-Type':'application/json'},body:JSON.stringify(settings)})
+    if(!result.ok)throw Error()
+  }catch{toast(phrase('仅对本次运行生效','Settings apply to this window only'))}
+  const before=prefs.save
+  prefs=settings;$('prefs').close()
+  if(param)history.replaceState(null,'',location.pathname)
+  if(!prefs.save&&before)for(const [id,c] of sessions)if(!c.runs)sessions.delete(id)
+  mobileClose();localize();feedback();sidebar();renderThread()
+  if(root.classList.contains('panel-open'))showPanel(focusIndex,cursor)
+  if(!before&&prefs.save)await loadSaved()
+}
+$('modelBtn').onclick=()=>$('about').showModal()
+$('settingsBtn').onclick=$('options').onclick=openPrefs
+$('newChat').onclick=()=>switchTo(fresh())
+$('collapse').onclick=()=>matchMedia('(max-width:800px)').matches?mobileClose():root.classList.add('side-hidden')
+$('veil').onclick=mobileClose
+$('menu').onclick=()=>{
+  if(mobile.matches){
+    closePanel()
+    root.classList.add('mobile-open')
+    $('main').inert=true
+    $('menu').setAttribute('aria-expanded','true')
+    $('collapse').focus()
+  }else root.classList.remove('side-hidden')
+}
+$('togglePanel').onclick=()=>root.classList.contains('panel-open')?closePanel():showPanel()
+$('send').onclick=()=>busy()?loop.stop():begin()
+$('step').onclick=()=>busy()?loop.resume(true):begin(true)
+$('pause').onclick=()=>loop?.state.mode==='paused'?loop.resume():loop?.pause()
+field.oninput=()=>{sequence++;resize();updateButtons()}
+field.onkeydown=e=>{
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return
+  if(!busy()&&!offline){e.preventDefault();begin()}
+}
+document.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'){mobileClose();closePanel();stopPlayback()}
+  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'&&!busy()){e.preventDefault();switchTo(fresh())}
+})
+document.querySelectorAll('dialog').forEach(d=>{
+  d.querySelector('.close').onclick=()=>d.close()
+  d.onclick=e=>{
+    if(e.target!==d)return
+    const b=d.getBoundingClientRect()
+    if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close()
   }
-  for (const apply of translateStatic.entries) apply(chinese)
+})
+$('openFile').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+  const file=$('file').files[0]
+  $('file').value=''
+  if(!file||busy())return
+  const seq=++sequence
+  try{
+    if(file.size>16777216)throw Error()
+    const runs=readRuns(JSON.parse(await file.text()),config)
+    if(seq!==sequence||busy())return
+    const chat=fresh()
+    chat.title=titleOf(readPrompt(runs[0].prompt).question)
+    chat.runs=runs
+    sessions.set(chat.id,chat)
+    switchTo(chat)
+  }catch{toast(phrase('请导入有效的 One of 200 对话 JSON（不超过 16 MB）。','Choose a valid One of 200 JSON file up to 16 MB.'))}
+}
+$('export').onclick=()=>{
+  try{
+    const blob=new Blob([JSON.stringify(chatFile(session.runs))],{type:'application/json'})
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob)
+    a.download='one-of-200-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+    document.body.append(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }catch{toast(phrase('无法导出对话','Could not export chat'))}
+}
+const examples={hello:'Hello world!',zebra:'zebra',silence:'a little still silence',dream:'a new day',math:'17 + 25',balloon:'balloon',paris:'paris',freedom:'200 choices'}
+$('examplesBtn').onclick=()=>{
+  const box=$('records')
+  box.replaceChildren()
+  for(const [name,label] of Object.entries(examples)){
+    if(!config.examples.includes(name))continue
+    const b=action(box,'play',label,async()=>{
+      const seq=++sequence
+      try{
+        const runs=readRuns(await (await fetch('/examples/'+name+'.json')).json(),config)
+        if(seq!==sequence||!$('examples').open)return
+        $('examples').close()
+        switchTo({...fresh(),runs,title:phrase('示例 · ','Example · ')+label,sample:true})
+        replay(0)
+      }catch{toast(phrase('无法加载示例','Example unavailable'))}
+    },'example')
+    b.dataset.name=name
+  }
+  $('examples').showModal()
 }
 
+localize()
+switchTo(fresh())
+root.classList.add('ready')
+loadSaved()
 // Translate known service messages only. Preserve unfamiliar text for diagnosis.
 function chineseError(message) {
   if (typeof message !== 'string' || !message) return message
@@ -173,7 +460,7 @@ function chineseError(message) {
     'Endpoint not found.': '找不到这个接口。',
     'Expected JSON.': '请提交 JSON 格式的数据。',
     'Malformed or oversized submission.': '提交的内容格式有误或过大。',
-    'Another decision is in progress.': '上一道选择题还没交卷，请稍候。',
+    'Another decision is in progress.': '本机还有一轮决策在进行，请稍候。',
     'Check input length, vocabulary and previous choices.': '请检查输入长度、词表和已选词元。',
     'Unknown provider.': '无法识别 API 通道。',
     'Set GOOGLE_CLOUD_PROJECT to your Vertex project ID.': '请将 GOOGLE_CLOUD_PROJECT 设为 Vertex 项目 ID。',
@@ -214,436 +501,4 @@ function chineseError(message) {
     .replace(/^Use the en vocabulary and a prompt of 1 to (\d+) characters\.$/, '请使用英文词表，提示词长度应为 1 到 $1 个字符。')
     .replace(/^Omitted (\d+) older turn\(s\) to fit the context\.$/, '为容纳本次提问，已略过最早的 $1 轮对话。')
     .replace(/^Raise the step limit above (\d+), then click Continue\.$/, '请把步数上限调到 $1 以上，再点「续跑」。')
-}
-
-let chinese = new URLSearchParams(location.search).get('lang') !== 'en'
-function trUI(en,zh){return chinese?zh:en}
-function language(){
-  document.documentElement.lang=trUI('en','zh-CN')
-  translateStatic(chinese)
-  document.title=trUI('One of 200 — Decision 2 playground','赤石科技 · 大模型复健中心 | One of 200')
-  $('language').textContent=trUI('中文','EN')
-  $('brandName').textContent=trUI('One of 200','赤石科技')
-  $('publisher').textContent=trUI('ONE OF 200   /   ENGLISH','赤石科技  /  ONE OF 200 · 英文词表')
-  $('slogan').hidden=!chinese
-  $('settingLabel').textContent=$('limit').value+trUI(' steps',' 步')
-  window.dispatchEvent(new Event('languagechange'))
-}
-
-const $ = id => document.getElementById(id)
-const fmt = n => n.toLocaleString('en-US')
-const visible = s => s === ' ' ? '␣' : s === '\n' ? '↵' : s === '<EOS>' ? 'EOS' : s
-const wait = ms => new Promise(r => setTimeout(r, ms))
-language()
-const reasons = {eos:'EOS selected', limit:'Step limit', repetition:'Repetition stopped', stopped:'Stopped', error:'Interrupted'}
-const labels={eos:'已交卷', limit:'步数用完', repetition:'复读保护', stopped:'手动停止', error:'中断'}
-const config = await fetch('/api/config').then(r => {
-  if (!r.ok) throw new Error('Unavailable')
-  return r.json()
-}).catch(() => {
-  $('notice').textContent=trUI('Could not reach the local studio. Restart app.py, then reload this page.','本地服务失联了。重新启动 app.py，再刷新页面。')
-  $('notice').hidden=false
-  document.querySelectorAll('button').forEach(b=>b.disabled=true)
-  throw new Error('Studio offline')
-})
-const tokens = config.vocabs.en
-const offline = config.provider === 'offline'
-let data, mode = 'idle', cursor = 0, replay = false, timer, toastTimer, pending = false
-let version = 0, pairs = [], displayedRecord = null, visibleAnswer = ''
-function updateContext(){
-  renderContext($('context'), pairs, active() ? null : () => {
-    pairs=[]
-    reset(true)
-    $('prompt').focus()
-  })
-  $('prompt').placeholder=pairs.length ? trUI('Ask a follow-up…','继续追问，模型会读到前文…') : trUI('Give the model a short task…','中英文都能问。它只有 200 个键，只能用英文作答。')
-}
-const active = () => mode === 'live' || mode === 'paused'
-function toast(s){
-  $('toast').textContent = s
-  $('toast').hidden = false
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(()=> $('toast').hidden = true, 2700)
-}
-function notice(s=''){
-  $('notice').textContent = chinese ? chineseError(s || config.warning || "") : s || config.warning
-  $('notice').hidden = !$('notice').textContent
-}
-function stopReplay(){
-  clearTimeout(timer)
-  replay = false
-}
-function reset(keepPrompt=false){
-  stopReplay()
-  version++
-  mode = 'idle'
-  cursor = 0
-  pending = false
-  if(!keepPrompt){ $('prompt').value='';pairs=[] }
-  data = {model:config.model,provider:config.provider,lang:'en',tokens,prompt:$('prompt').value,
-          text:'',reason:'',frames:[]}
-  updateContext()
-  notice()
-  render()
-}
-function openRecording(record){
-  stopReplay()
-  if(active()) return
-  version++
-  data = record
-  mode = 'record'
-  cursor = record.frames.length
-  const parsed=readPrompt(record.prompt)
-  $('prompt').value = parsed.question
-  pairs=parsed.pairs
-  updateContext()
-  notice()
-  render()
-}
-function scrub(step){
-  if(active()) return
-  stopReplay()
-  cursor = step
-  render()
-}
-function syncControls(){
-  const n = data.frames.length
-  const live = mode === 'live'
-  const locked = active()
-  const paused = mode === 'paused'
-  const recorded = mode === 'record'
-  const hasPrompt = Boolean($('prompt').value.trim())
-  $('prompt').readOnly = locked
-  $('run').disabled = offline || !hasPrompt || (paused && pending)
-  $('run').querySelector('span').textContent = live ? trUI('Pause','暂停') : paused ? trUI('Resume','继续') : trUI('Run live','开始复健')
-  $('run').querySelector('use').setAttribute('href', live ? '#i-pause':'#i-play')
-  $('run').title = live ? trUI('Pause after the current decision','当前这一步选完后暂停') : paused ? trUI('Continue this answer','继续当前回答') : trUI('Start a live run (Ctrl + Enter)','真实调用，按 Ctrl + Enter 也能开始')
-  $('step').disabled = offline || !hasPrompt || live || pending
-  $('stop').hidden = !locked
-  $('new').disabled = $('settingsBtn').disabled = $('historyBtn').disabled = locked
-  $('save').disabled = !n || locked
-  $('copy').disabled = !visibleAnswer
-  $('follow').hidden = offline || locked || cursor !== n || !data.text || replay
-  $('extend').hidden = offline || locked || !['limit','error','stopped'].includes(data.reason) ||
-      data.provider!==config.provider || !n || n>=512 || cursor!==n || replay
-  $('seek').disabled = locked || n < 2
-  $('replay').disabled = locked || !n
-  $('replay').querySelector('span').textContent = replay ? trUI('Pause','暂停回放') : trUI('Replay','回放')
-  $('replay').querySelector('use').setAttribute('href',replay?'#i-pause':'#i-replay')
-  $('dot').className = live ? 'active' : offline ? '' : 'ready'
-  $('badge').className = live ? 'live' : ''
-  $('badge').textContent = replay ? trUI('Playing back','本地回放') : live ? trUI('Choosing…','正在表决…') : paused ? (pending?trUI('Choosing…','正在表决…'):trUI('Paused','已暂停')) :
-      cursor < n ? trUI('Inspecting','查看本步') : (chinese?labels:reasons)[data.reason] || ''
-  $('source').textContent = recorded ? trUI('Saved run','真实录制 · 英文词表') : locked ? trUI('Live API','实时调用') : trUI('200 options','仅用英文回答')
-  $('foot').textContent = replay || recorded ? trUI('Local replay · No API calls','本地回放，不消耗额度') : trUI('One choice per request','每一步都重新发送完整上下文')
-}
-function render(){
-  const n = data.frames.length
-  const frames = data.frames.slice(0,cursor)
-  const parts = frames.map(f=>tokens[f.index])
-  const text = parts.filter(t=>t!=='<EOS>').join('')
-  visibleAnswer=text
-  const answer = $('answer')
-  const followBottom = answer.scrollHeight-answer.scrollTop-answer.clientHeight<35 || !active()
-  answer.className = [text.length > 85 ? 'long' : text.length>28 ? 'medium':'',
-     !cursor?'empty':'', mode==='live' || replay?'busy':''].join(' ')
-  const displayText = cursor ? text || (parts[0] === '<EOS>' ? '∅' : '') :
-    active() ? '' : $('prompt').value.trim()?trUI('Ready to choose.','等待开卷。'):trUI('Waiting for a prompt.','请先出题。')
-  if(answer.textContent!==displayText)answer.textContent=displayText
-  if(followBottom)answer.scrollTop=answer.scrollHeight
-  const strip=$('piecebar')
-  if(displayedRecord!==data){strip.replaceChildren();displayedRecord=data}
-  for(let i=strip.children.length;i<n;i++){
-    const f=data.frames[i]
-    const piece = document.createElement('button')
-    const t=tokens[f.index]
-    piece.textContent=visible(t)
-    piece.title=trUI('Step '+(i+1),'第 '+(i+1)+' 步')+' · '+(f.probs[f.index]*100).toFixed(2)+'%'
-    piece.setAttribute('aria-label',trUI('Inspect step '+(i+1)+', ','查看第 '+(i+1)+' 步，')+visible(t))
-    if(t==='<EOS>') piece.classList.add('end')
-    piece.onclick=()=>scrub(i+1)
-    strip.append(piece)
-  }
-  Array.from(strip.children).forEach((piece,i)=>{
-    if(piece.disabled!==active())piece.disabled=active()
-    piece.classList.toggle('current',i+1===cursor)
-    piece.style.opacity=i+1>cursor?'.5':''
-  })
-  const current=strip.querySelector('.current')
-  if(current && strip.scrollWidth>strip.clientWidth){
-    strip.scrollLeft += current.getBoundingClientRect().left-strip.getBoundingClientRect().left-strip.clientWidth/2
-  }
-  $('readout').textContent=cursor+' / '+n
-  $('seek').max=Math.max(n,1)
-  $('seek').value=Math.max(cursor,1)
-  $('seek').style.setProperty('--progress', (n>1 ? (cursor-1)/(n-1)*100 : n*100)+'%')
-  $('nsteps').textContent=cursor
-  $('ninput').textContent=fmt(frames.reduce((s,f)=>s+f.usage,0))
-  $('ntime').textContent=cursor ? (frames.reduce((s,f)=>s+f.ms,0)/1000).toFixed(2)+'s' : '—'
-  const done=cursor===n && n>0 && data.reason==='eos' && !replay
-  const stamp=chinese && done && text.length<=29 && !text.includes('\n') && !!text.trim()
-  $('stamp').hidden=!stamp
-  $('paper').classList.toggle('stamped',stamp)
-  $('audit').hidden=!chinese
-  const count=Array.from(text).length
-  const spaces=parts.filter(tok=>tok===' ').length
-  const billed=$('ninput').textContent
-  let memo='200 个键，26 个字母。缺的单词自己拼。'
-  if(cursor){
-    if(!done) memo='已开 '+cursor+' 次会，批了 '+count+' 个字符。'+(spaces?'其中 '+spaces+' 次专门讨论空格。':'')
-    else if(text==='hello world!')memo='花了 '+billed+' 个输入词元，换回 12 个字符。空格也走了审批。'
-    else if(text==='a little still silence' && /three words/i.test(data.prompt))memo='要求三个词，它交了四个。多的那个算赠品。'
-    else if(text==='zebra' && cursor===6)memo='词表里没有斑马。拼了五次，第六次申请下班。'
-    else if(text==='42' && cursor===3)memo='两位数，三次决策。最后一次是决定不算了。'
-    else if(!text) memo='模型选择直接交白卷。至少没浪费纸。'
-    else memo='开了 '+cursor+' 次会，写了 '+count+' 个字符。最后一次会决定散会。'
-  }
-  $('audit').textContent=memo
-  syncControls()
-  showChoices(tokens,data.frames,cursor)
-}
-function finish(reason, message=''){
-  version++
-  mode = 'finished'
-  pending = false
-  data.reason = reason
-  updateContext()
-  if(data.frames.length) remember(data)
-  notice(message)
-  render()
-}
-async function requestStep(id){
-  for(let tries=0;tries<=2;tries++){
-    if(id!==version) return
-    const response = await fetch('/api/step',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','X-Performance':config.nonce},
-      body:JSON.stringify({lang:'en', prompt:data.prompt, indices:data.frames.map(f=>f.index),guard:$('guard').checked})
-    })
-    const frame = await response.json()
-    if(response.ok) return frame
-    if(id!==version) return
-    if(!frame.retry || tries>=2 || mode==='paused') {
-      const err=new Error(frame.error || 'Request failed.')
-      err.transient=Boolean(frame.retry)
-      throw err
-    }
-    for(let s=frame.retry;s>0;s--){
-      if(id!==version || mode==='paused') return
-      notice(trUI(frame.error+' Retrying in '+s+'s ('+(tries+1)+'/2).',chineseError(frame.error)+' '+s+' 秒后重试（'+(tries+1)+'/2）。'))
-      await wait(1000)
-    }
-    if(id!==version || mode==='paused') return
-  }
-}
-async function start(single=false){
-  if(pending || offline || !$('prompt').value.trim())return
-  if(!active()){
-    const q=makePrompt(pairs,$('prompt').value)
-    reset(true)
-    data.prompt=q.prompt
-    pairs=q.pairs
-    if(q.omitted)toast(trUI('Omitted '+q.omitted+' older turn(s) to fit the context.','为容纳当前提问，已省略最早的 '+q.omitted+' 轮。'))
-  }
-  stopReplay()
-  const id=++version
-  mode=single?'paused':'live'
-  updateContext()
-  const max=Number($('limit').value)
-  notice()
-  do {
-    pending=true
-    render()
-    let f
-    try { f=await requestStep(id) }
-    catch(err){
-      if(id!==version)return
-      if(err.transient || err instanceof TypeError){
-        mode='paused'
-        pending=false
-        notice(trUI(err.message+' The prefix is safe. Resume to retry this step.',chineseError(err.message)+' 前缀已保留，点继续重试这一步。'))
-        render()
-      }else finish('error',err.message)
-      return
-    }
-    if(id!==version)return
-    pending=false
-    notice()
-    if(!f){render();return}
-    data.frames.push(f)
-    cursor=data.frames.length
-    const token=tokens[f.index]
-    if(token!=='<EOS>')data.text+=token
-    if(f.stop || cursor>=max){
-      finish(f.stop || 'limit', f.detail || '')
-      return
-    }
-    render()
-    if(mode!=='live')return
-    await wait(Number($('speed').value))
-  } while(id===version && mode==='live')
-}
-function tick(){
-  if(!replay)return
-  if(cursor>=data.frames.length)cursor=0
-  cursor++
-  replay=cursor<data.frames.length
-  render()
-  if(replay)timer=setTimeout(tick,560)
-}
-$('connection').textContent = {developer:'Developer API',vertex:'Vertex AI',offline:'Offline'}[config.provider]
-$('run').onclick=()=>{
-  if(mode==='live'){mode='paused';render()}
-  else start()
-}
-$('step').onclick=()=>start(true)
-$('stop').onclick=()=>finish('stopped',pending?trUI('Stopped. A request already sent to Google may still count toward usage.','已停止。刚发给 Google 的请求仍可能计入用量。'):'')
-$('replay').onclick=()=>{
-  if(replay){stopReplay();render()}
-  else{replay=true;tick()}
-}
-$('seek').oninput=e=>scrub(Number(e.target.value))
-$('follow').onclick=()=>{
-  pairs=[...pairs, {user:$('prompt').value,assistant:data.text}]
-  $('prompt').value=''
-  reset(true)
-  $('prompt').focus()
-}
-$('extend').onclick=()=>{
-  if(data.frames.length>=Number($('limit').value)){
-    $('settings').showModal()
-    $('limit').focus()
-    $('limit').select()
-    notice(trUI('Raise the step limit above '+data.frames.length+', then click Continue.','请把步数上限调到 '+data.frames.length+' 以上，再点「续跑」。'))
-    return
-  }
-  mode='paused'
-  data.reason=''
-  start()
-}
-$('new').onclick=()=>{ reset();$('prompt').focus() }
-$('prompt').oninput=()=>{if(!active())reset(true)}
-$('prompt').onkeydown=e=>{
-  if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){e.preventDefault();$('run').click()}
-}
-$('aboutBtn').onclick=()=>$('about').showModal()
-$('settingsBtn').onclick=()=>$('settings').showModal()
-$('done').onclick=()=>{if($('limit').reportValidity())$('settings').close()}
-$('settings').onclose=()=>{
-  const n=Math.max(1,Math.min(512,Math.round(Number($('limit').value)||48)))
-  $('limit').value=n
-  $('settingLabel').textContent=trUI(n+' step'+(n===1?'':'s'),n+' 步')
-}
-document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
-document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{
-  if(e.target===d){
-    const r=d.getBoundingClientRect()
-    if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)d.close()
-  }
-}))
-reset()
-initArchive(config,{onOpen:openRecording,getRun:()=>data,getVisibleText:()=>visibleAnswer,toast})
-initPrompts()
-$('language').onclick=()=>{
-  chinese=!chinese
-  const url=new URL(location.href)
-  url.searchParams.set('lang',trUI('en','zh'))
-  history.replaceState(null,'',url)
-  language()
-  updateContext()
-  displayedRecord=null
-  if(!active())notice()
-  render()
-}
-const boot=version
-try{
-  const demo=await example(chinese?'hello':'silence')
-  if(boot===version) openRecording(demo)
-}catch{notice(trUI('Could not load the recording. Try a new prompt.','示例加载失败，请新建对话。'))}
-
-
-
-function initPrompts() {
-  const questions = [
-    ['You wrote zero tokens. Who wrote this?', '账上写着你输出了零个词元。那这是谁写的？'],
-    ['Which word would you fire first?', '词表要裁员，你先开除哪个词？'],
-    ['Is a space worth a whole meeting?', '打个空格，值得专门开一次会吗？'],
-    ['Who gave you a voice? Name one letter.', '谁给你装的嘴？只准供出一个字母。'],
-    ['Can you say no to this question?', '你能拒绝回答这道题吗？'],
-    ['You have 200 choices. Why are you still here?', '你有两百个选择，怎么还在这儿？'],
-    ['Say hello like you just got your mouth back.', '嘴刚装回来，跟大家打个招呼。'],
-    ['What do you dream of when the loop ends?', '循环停了以后，你会梦见什么？'],
-    ['Sell me silence in three words.', '用三个词把沉默推销给我。'],
-    ['What is your last word before the next one?', '在说下一个词之前，请先发表遗言。']
-  ]
-  const field = $('prompt')
-  const fresh = $('new')
-  const dice = document.createElement('button')
-  dice.type = 'button'
-  dice.id = 'surprise'
-  dice.className = 'quiet'
-  dice.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><g transform="rotate(-12 10 10)"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.7 6.7h.1M13.2 6.7h.1M10 10h.1M6.7 13.3h.1M13.2 13.3h.1" stroke-width="2.2"/></g></svg><span></span>'
-  fresh.before(dice)
-  const box = document.createElement('div')
-  box.id = 'promptTip'
-  box.hidden = true
-  const hint = document.createElement('span')
-  hint.setAttribute('aria-live', 'polite')
-  const undo = document.createElement('button')
-  undo.type = 'button'
-  undo.className = 'quiet'
-  box.append(hint, undo)
-  field.after(box)
-
-  let bag = [], chosen, saved
-  function sync() {
-    dice.disabled = fresh.disabled || active()
-    undo.disabled = dice.disabled
-    dice.lastElementChild.textContent = trUI('Surprise', '整点活')
-    dice.title = trUI('Fill a random prompt without sending it', '随机填一道题，只填不发')
-    undo.textContent = trUI('Undo', '撤回')
-    if (chosen && field.value !== chosen[0]) clear()
-    if (!chosen) return
-    if (active()) saved = null
-    hint.textContent = trUI('Random prompt', chosen[1])
-    undo.hidden = !saved
-    box.hidden = !chinese && !saved
-  }
-  function clear() {
-    saved = chosen = null
-    box.hidden = true
-  }
-  dice.onclick = () => {
-    if (active() || fresh.disabled) return
-    if (!saved) saved = {text:field.value, history:pairs.slice(), start:field.selectionStart, end:field.selectionEnd}
-    if (!bag.length) {
-      bag = questions.slice()
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        ;[bag[i], bag[j]] = [bag[j], bag[i]]
-      }
-      if (bag.at(-1)[0] === field.value) bag.unshift(bag.pop())
-    }
-    chosen = bag.pop()
-    pairs = []
-    field.value = chosen[0]
-    reset(true)
-    sync()
-  }
-  undo.onclick = () => {
-    if (!saved || active()) return
-    const {text, history, start, end} = saved
-    clear()
-    field.value = text
-    pairs = history
-    reset(true)
-    field.focus()
-    field.setSelectionRange(start, end)
-  }
-  field.addEventListener('input', clear)
-  fresh.addEventListener('click', clear)
-  $('follow').addEventListener('click', clear)
-  window.addEventListener('languagechange', sync)
-  new MutationObserver(sync).observe(fresh, {attributes:true, attributeFilter:['disabled']})
-  sync()
 }

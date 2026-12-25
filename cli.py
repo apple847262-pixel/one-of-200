@@ -78,12 +78,11 @@ def _answer(engine, args, prompt, previous=()):
     tokens = engine.vocabs[LANG]
     frames = list(previous)
     indices = [frame["index"] for frame in frames]
-    pieces = [tokens[i] for i in indices]
     reason, code = "limit", 0
     try:
         if frames:
             print(f"Resuming after {len(frames)} recorded decisions.", file=sys.stderr)
-            print("".join(pieces), end="", flush=True)
+            print("".join(tokens[i] for i in indices), end="", flush=True)
         for step in range(len(previous), args.max_steps):
             if step > len(previous) and args.delay:
                 time.sleep(args.delay / 1000)
@@ -92,10 +91,8 @@ def _answer(engine, args, prompt, previous=()):
             indices.append(frame["index"])
             token = tokens[frame["index"]]
             if token != "<EOS>":
-                pieces.append(token)
                 print(token, end="", flush=True)
             if frame.get("stop") or token == "<EOS>":
-                reason = frame.get("stop") or "eos"
                 if frame.get("detail"):
                     print(f"\n{frame['detail']}", file=sys.stderr)
                 break
@@ -105,6 +102,13 @@ def _answer(engine, args, prompt, previous=()):
         print(f"\nRun interrupted. {exc}", file=sys.stderr)
         reason, code = "error", 1
 
+    # A frame is committed on append, even if Ctrl+C precedes console output.
+    pieces = [tokens[frame["index"]] for frame in frames]
+    if pieces and pieces[-1] == "<EOS>":
+        pieces.pop()
+        reason = "eos"
+    elif frames and frames[-1].get("stop"):
+        reason = frames[-1]["stop"]
     count = sum(frame.get("usage") or 0 for frame in frames)
     label = {"eos": "EOS selected", "limit": "Step limit reached",
              "repetition": "Repetition guard triggered", "stopped": "Stopped",

@@ -49,3 +49,5 @@ jobs:
             echo "Checking $script"
             node --check --input-type=module < "$script"
           done
+      - name: Replay Decision 2 records against the browser loop
+        run: node --test tests/engine.test.mjs

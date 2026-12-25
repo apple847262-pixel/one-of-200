@@ -1,158 +1,72 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>One of 200 — Decision 2 playground</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One of 200</title>
 <link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/main.js"></script>
 </head>
 <body>
-<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<symbol id="i-play" viewBox="0 0 20 20"><path d="M5 3 16 10 5 17Z" fill="currentColor" stroke="none"/></symbol>
-<symbol id="i-pause" viewBox="0 0 20 20"><path d="M7 4v12m6-12v12" stroke-width="3"/></symbol>
-<symbol id="i-step" viewBox="0 0 20 20"><path d="m3 4 9 6-9 6Z" fill="currentColor" stroke="none"/><path d="M15 4v12" stroke-width="2"/></symbol>
-<symbol id="i-stop" viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" fill="currentColor" stroke="none"/></symbol>
-<symbol id="i-up" viewBox="0 0 20 20"><path d="M4 15 15 4m-10 0h10v10"/></symbol>
-<symbol id="i-down" viewBox="0 0 20 20"><path d="M3 13v4h14v-4M10 2v11m-4-4 4 4 4-4"/></symbol>
-<symbol id="i-copy" viewBox="0 0 20 20"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M4 13H3V3h10v1"/></symbol>
-<symbol id="i-replay" viewBox="0 0 20 20"><path d="M4 7a7 7 0 1 1 0 7M4 2v5h5"/></symbol>
-<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></symbol>
-<symbol id="i-close" viewBox="0 0 20 20"><path d="M4 4l12 12M4 16 16 4"/></symbol>
-<symbol id="i-tune" viewBox="0 0 20 20"><path d="M2 6h5m4 0h7M2 14h9m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></symbol>
-<symbol id="i-arrow" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6"/></symbol>
-<symbol id="i-list" viewBox="0 0 20 20"><path d="M3 5h14M3 10h10M3 15h6"/></symbol>
-</defs></svg>
-<div class="page">
-<header>
- <div class="brand"><img src="/mark.svg" alt="" width="33" height="33"><span id="brandName">One of 200</span></div>
- <div class="model"><span id="dot"></span><span id="model">Gemini Decision 2</span><span id="connection">Connecting</span></div>
- <nav>
-  <button id="language" class="quiet" aria-label="Switch language / 切换语言">中文</button>
-  <button id="aboutBtn" class="quiet">How it works <svg><use href="#i-up"/></svg></button>
-  <button id="historyBtn" class="outline"><svg><use href="#i-list"/></svg>Runs<span id="runCount"></span></button>
- </nav>
-</header>
-<div id="slogan" class="row" hidden>
- <div><b>大模型复健中心</b><span>谷歌让 Gemini 只做选择题。我们又把嘴给它焊回去了。</span></div>
- <small>非必要技术研发部 &nbsp; / &nbsp; № 200</small>
-</div>
-<main>
- <section class="left">
-  <div class="composer">
-   <div class="row">
-    <label for="prompt" class="eyebrow">Your prompt</label>
-    <div class="linebtns"><button id="new" class="quiet"><svg><use href="#i-plus"/></svg>New</button>
-    <button id="settingsBtn" class="quiet"><svg><use href="#i-tune"/></svg><span id="settingLabel">48 steps</span></button></div>
-   </div>
-   <div id="context" hidden></div>
-   <div class="entry">
-    <textarea id="prompt" rows="2" maxlength="8000" placeholder="Give the model a short task…" spellcheck="false" autocomplete="off"></textarea>
-    <div class="row actions">
-      <div id="source" class="small"></div>
-      <div class="linebtns">
-       <button id="stop" class="outline" hidden><svg><use href="#i-stop"/></svg>Stop</button>
-       <button id="step" class="outline" title="Choose exactly one next token"><svg><use href="#i-step"/></svg>Step</button>
-       <button id="run" class="primary" title="Start a live run (Ctrl + Enter)"><svg><use href="#i-play"/></svg><span>Run live</span></button>
+<div id="studio" class="empty">
+  <aside id="side">
+    <div class="side-head"><img src="/mark.svg" alt=""><strong>One of 200</strong><button id="collapse" class="icon" data-i="panel" data-title="collapse"></button></div>
+    <button id="newChat" class="nav-btn" data-i="new" data-t="new"></button>
+    <button id="openFile" class="nav-btn" data-i="open" data-t="open"></button>
+    <button id="examplesBtn" class="nav-btn" data-i="play" data-t="examples"></button>
+    <div class="side-label" data-t="recent"></div>
+    <div id="threads"></div>
+    <button id="settingsBtn" class="nav-btn" data-i="gear" data-t="settings"></button>
+  </aside>
+  <button id="veil" data-title="close"></button>
+  <main id="main">
+    <header class="bar">
+      <button id="menu" class="icon" data-i="panel" data-title="expand"></button>
+      <h1 id="title"></h1>
+      <div class="tools">
+        <button class="icon" id="export" data-i="download" data-title="download"></button>
+        <button class="icon" id="togglePanel" data-i="inspect" data-title="inspect"></button>
       </div>
-    </div>
-   </div>
-   <p id="notice" role="status" hidden></p>
-  </div>
-  <section class="output">
-   <div class="row">
-    <div class="eyebrow">Response <span id="badge"></span></div>
-    <div class="linebtns">
-     <button id="follow" class="quiet" hidden>Follow up <svg><use href="#i-arrow"/></svg></button>
-     <button id="copy" class="quiet" aria-label="Copy response" title="Copy response"><svg><use href="#i-copy"/></svg></button>
-     <button id="save" class="quiet"><svg><use href="#i-down"/></svg>Export</button>
-    </div>
-   </div>
-   <div id="paper"><div id="answer" role="status" aria-live="polite"></div>
-<div id="stamp" hidden aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="126" height="126" role="img" aria-label="赤石科技，已恢复废话功能，0 OUTPUT TOKENS">
-  <defs>
-    <path id="cs200-bottom" d="M25 130a105 105 0 0 0 210 0"/>
-    <mask id="cs200-wear">
-      <rect width="260" height="260" fill="#fff"/>
-      <path d="M54 36l5-3M71 30l1-1M29 66l2 1M74 191l3-2M181 193l5-1M149 42l4-1M212 59l3-2M243 174l3-2M45 217l6-3M127 246l4-1M93 131l2-1M134 80l3-1M9 105l6-2M230 109l1-1M160 128l2-1M80 110l4-1M197 142l2-1M194 45l4-2" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>
-    </mask>
-  </defs>
-  <g transform="rotate(-9 130 130)" mask="url(#cs200-wear)" fill="#ce3823" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif" font-weight="900">
-    <g fill="none" stroke="#ce3823">
-      <circle cx="130" cy="130" r="121" stroke-width="6"/>
-      <path d="M19 145a112 112 0 1 1 222 0M55 208a111 111 0 0 0 150 0" stroke-width="2.4" stroke-dasharray="240 1 33 2 600"/>
-    </g>
-    <text x="130" y="65" text-anchor="middle" font-size="32" letter-spacing="3">赤石科技</text>
-    <g stroke="#ce3823" fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
-      <rect x="86" y="91" width="88" height="54" rx="12"/>
-      <path d="M130 89v-8M77 108v18m106-18v18M102 108l14 5-14 4m56-9-14 5 14 4M119 129q11 14 22 0"/>
-      <path d="M59 99l-8-7m4 22H43m15 15-9 6m152-36 8-7m-4 22h12m-15 15 9 6" stroke-width="4"/>
-    </g>
-    <circle cx="130" cy="79" r="6.5"/>
-    <path d="M8 154h244v51H8z"/>
-    <path d="M15 159h230v41H15z" fill="none" stroke="#fffaf0" stroke-width="2"/>
-    <text x="130" y="190" text-anchor="middle" fill="#fffaf0" font-size="30" letter-spacing="1">已恢复废话功能</text>
-    <text font-family="Consolas,'Courier New',monospace" font-size="15" letter-spacing="0.15"><textPath href="#cs200-bottom" startOffset="50%" text-anchor="middle">0 OUTPUT TOKENS</textPath></text>
-  </g>
-</svg>
-</div></div>
-   <p id="audit" hidden></p>
-   <div id="piecebar" aria-label="Selected tokens"></div>
-   <div class="row review">
-     <button id="replay" class="quiet" title="Replay recorded choices locally"><svg><use href="#i-replay"/></svg><span>Replay</span></button>
-     <button id="extend" class="quiet red" hidden>Continue</button>
-     <input type="range" id="seek" aria-label="View decision" min="1" max="1" value="1">
-     <span id="readout" class="small"></span>
-   </div>
-  </section>
-  <div class="statistics">
-   <div><strong id="nsteps">0</strong><span>Decisions</span></div>
-   <div><strong id="ninput">0</strong><span>Input tokens</span></div>
-   <div><strong class="red">0</strong><span>Output tokens</span></div>
-   <div><strong id="ntime">—</strong><span>API time</span></div>
-  </div>
-  <div class="scorebox">
-   <div class="row"><div class="eyebrow">Decision trace</div><span id="tracelabel" class="small">Token ID × step</span></div>
-   <svg id="score" aria-label="The selected token index at each step"></svg>
-  </div>
- </section>
- <section class="right">
-  <div class="row"><div class="eyebrow">Vocabulary <span class="sub">/ 200</span></div>
-   <div id="legend"><span>Low</span><i></i><i></i><i></i><i></i><i></i><span>High</span></div>
-  </div>
-  <div id="grid" aria-label="All 200 choices. Select a token to inspect its probability." role="group"></div>
-  <div class="row inspect"><span id="inspectLeft"></span><span id="inspectRight"></span></div>
-  <div class="row"><div class="eyebrow">Top choices</div><span class="small" id="stepnum"></span></div>
-  <div id="top"></div>
- </section>
-</main>
-<footer class="row"><span id="publisher">ONE OF 200 &nbsp; / &nbsp; ENGLISH</span><span id="foot">One choice per request</span></footer>
+    </header>
+    <div id="feed"><div id="messages" role="log" aria-live="polite"></div></div>
+    <div id="dock"><div id="promptBox">
+      <div id="greeting"><img src="/mark.svg" alt=""><h2 data-t="greeting"></h2></div>
+      <div id="composer">
+        <textarea id="prompt" rows="1" maxlength="8000" spellcheck="false" autocomplete="off"></textarea>
+        <div class="composer-bar">
+          <button class="icon" id="options" data-i="tune" data-title="controls"></button>
+          <button class="model" id="modelBtn"><span>Gemini Decision 2</span><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+          <div class="spacer"></div>
+          <button id="step" class="icon" data-i="step" data-title="step"></button>
+          <button id="pause" class="icon" data-i="pause" data-title="pause" hidden></button>
+          <button id="send" class="send" data-i="send" data-title="send"></button>
+        </div>
+      </div>
+      <div id="notice" role="status"></div>
+    </div></div>
+  </main>
+  <aside id="inspector"></aside>
 </div>
-<dialog id="drawer"><div class="row"><h2>Runs</h2><button class="quiet close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-<p class="explainer">Review a recording without sending a request.</p><div id="recent"></div>
-<div class="row"><h3>Recorded examples</h3><button class="quiet" id="import">Open JSON <svg><use href="#i-up"/></svg></button></div>
-<div id="examples"></div><input type="file" accept=".json,application/json" id="file" hidden>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<dialog id="prefs">
+  <header><h2 data-t="settings"></h2><button class="icon close" data-i="close" data-title="close"></button></header>
+  <label><span data-t="language"></span><select id="lang"><option value="zh">简体中文</option><option value="en">English</option></select></label>
+  <label><span data-t="limit"></span><input id="limit" type="number" required min="1" max="512" value="48"></label>
+  <label><span data-t="pace"></span><select id="delay"><option value="0" data-t="fast"></option><option value="250">0.25 s</option><option value="750">0.75 s</option><option value="1500">1.5 s</option></select></label>
+  <label><span data-t="guard"></span><input type="checkbox" id="guard" checked></label>
+  <label><span data-t="persist"></span><input type="checkbox" id="persist"></label>
+  <p data-t="privacy"></p>
+  <div class="actions"><button id="apply" class="solid" data-t="apply"></button></div>
 </dialog>
-<dialog id="settings"><div class="row"><h2>Run settings</h2><button class="quiet close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-<label class="option">Step limit<input id="limit" type="number" min="1" max="512" value="48"></label>
-<p class="explainer">1–512 decisions per run, including the end marker.</p>
-<label class="option">Pacing<select id="speed"><option value="0">As fast as possible</option><option value="250" selected>Live · +0.25 s</option><option value="750">Slow · +0.75 s</option><option value="1600">Gentle · +1.6 s</option></select></label>
-<p class="explainer">Extra time between live requests. Slower runs can help with rate limits.</p>
-<label class="option">Stop persistent repetition<input id="guard" type="checkbox" checked></label>
-<p class="explainer">Stops the loop without changing any selection.</p>
-<button id="done" class="primary">Done</button></dialog>
-<dialog id="exports"><div class="row"><h2>Export this run</h2><button class="quiet close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-<p class="explainer">Includes your prompt and the full recorded response.</p>
-<button class="pick" id="png">Print a receipt <b>PNG ↓</b></button><button class="pick" id="json">Save all probabilities <b>JSON ↓</b></button></dialog>
-<dialog id="about"><div class="row"><h2>One of 200</h2><button class="quiet close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-<p>A classifier plays a writer. Gemini Decision 2 gets a single multiple-choice question with the same 200 options every time.</p>
-<ol><li>Send your prompt and the exact answer so far.</li><li>Append the selected word, letter, digit, space or symbol. The model can spell missing words.</li><li>Repeat until it selects <code>&lt;EOS&gt;</code>, hits a limit or you stop it.</li></ol>
-<p>The API reports zero generated tokens. It still counts the full input on every step. Live runs use your configured Google project and may incur charges.</p>
-<p>Use Follow up to include the previous turns in your next prompt. New starts a fresh conversation.</p>
-<p>Click a token under the answer to inspect its decision. The grid shows the probabilities for that step. A replay uses stored data only.</p>
-<p class="explainer">Prompts are sent to Google only during live decisions. This page keeps recent runs in memory until you reload. The key stays on your local server.</p>
+<dialog id="about">
+  <header><h2>Gemini Decision 2</h2><button class="icon close" data-i="close" data-title="close"></button></header>
+  <div id="provider"></div><p data-t="about"></p>
+  <p data-t="cost"></p><p class="technical">gemini-decision-2</p>
 </dialog>
-<div id="toast" hidden role="status"></div>
+<dialog id="examples">
+  <header><h2 data-t="examples"></h2><button class="icon close" data-i="close" data-title="close"></button></header>
+  <p data-t="demoTip"></p><div id="records"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
 </body></html>

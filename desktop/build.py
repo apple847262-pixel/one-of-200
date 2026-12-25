@@ -24,13 +24,13 @@ MANAGED = ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.d
 
 # Keep this allowlist explicit. User recordings and local settings are private.
 APP_FILES = (
-    "desktop_server.py", "app.py", "codec200.py", "loop_guard.py", "harness.py",
+    "desktop_server.py", "app.py", "codec200.py", "loop_guard.py", "harness.py", "history_store.py",
     "vocab/en.json",
     "examples/balloon.json", "examples/dream.json", "examples/freedom.json",
     "examples/hello.json", "examples/math.json", "examples/paris.json",
     "examples/silence.json", "examples/zebra.json",
-    "web/archive.js", "web/index.html", "web/main.js", "web/mark.svg",
-    "web/receipt.js", "web/score.js", "web/style.css", "web/visuals.js",
+    "web/engine.js", "web/index.html", "web/main.js", "web/mark.svg",
+    "web/panel.js", "web/store.js", "web/style.css", "web/library.js",
 )
 
 

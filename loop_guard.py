@@ -1,7 +1,7 @@
 """Optional stop signal for exact repeated suffixes of model-selected pieces."""
 
 _MAX_PERIOD = 32
-_WINDOW = 4 * _MAX_PERIOD
+_WINDOW = 32 * _MAX_PERIOD
 _SOUNDS = ("ha", "he", "hi", "ho", "ah", "eh", "oh", "haha", "hehe", "lol", "la")
 
 
@@ -30,7 +30,7 @@ def detect_loop(parts: list[str]) -> str | None:
     tail = parts[-_WINDOW:]
     if len(tail) < 4 or any(not p or len(p) > 128 for p in tail):
         return None
-    for width in range(1, len(tail) // 4 + 1):
+    for width in range(1, min(_MAX_PERIOD, len(tail) // 4) + 1):
         block = tail[-width:]
         if tail[-4 * width:] != block * 4:
             continue

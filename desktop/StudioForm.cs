@@ -27,9 +27,9 @@ public sealed class StudioForm : Form
 
         this.profileDirectory = profileDirectory;
         this.smokeTest = smokeTest;
-        Text = "赤石科技 · 大模型复健中心";
+        Text = "One of 200";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor = Color.FromArgb(248, 247, 242);
+        BackColor = Color.White;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.None;
         Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -50,9 +50,9 @@ public sealed class StudioForm : Form
 
         progress = new Label {
             Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Color.FromArgb(39, 37, 33), BackColor = BackColor,
-            Font = new Font("Microsoft YaHei UI", 12f),
-            Text = "赤石科技 · 大模型复健中心\r\n\r\n正在清点 200 个选项…"
+            ForeColor = Color.FromArgb(95, 95, 95), BackColor = BackColor,
+            Font = new Font("Microsoft YaHei UI", 10.5f),
+            Text = "正在启动…"
         };
         view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
         Controls.Add(view);
@@ -116,7 +116,7 @@ public sealed class StudioForm : Form
             view.Focus();
             return;
         }
-        // Loading the packaged replay is asynchronous. Do not press Run or Step.
+        // Check the initialized chat interface without making a model request.
         try
         {
             while (!closing)
@@ -124,8 +124,8 @@ public sealed class StudioForm : Form
                 await Task.Delay(100);
                 if (closing) return;
                 string result = await view.CoreWebView2.ExecuteScriptAsync(
-                    "document.querySelectorAll('#grid button').length === 200 && " +
-                    "document.querySelector('#answer')?.textContent.trim() === 'hello world!'");
+                    "Boolean(document.querySelector('#studio.ready') && " +
+                    "document.querySelector('#prompt') && document.querySelector('#newChat'))");
                 if (result != "true") continue;
                 SmokePassed = true;
                 Close();
@@ -144,7 +144,7 @@ public sealed class StudioForm : Form
             !args.DownloadOperation.Uri.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             return;
         string extension = Path.GetExtension(args.ResultFilePath).ToLowerInvariant();
-        if (extension != ".png" && extension != ".json") return;
+        if (extension != ".json" && extension != ".txt") return;
 
         // A modal dialog cannot be opened synchronously inside a WebView2 callback.
         var deferral = args.GetDeferral();
@@ -152,11 +152,11 @@ public sealed class StudioForm : Form
             try
             {
                 if (closing) return;
-                bool receipt = extension == ".png";
+                bool plainText = extension == ".txt";
                 using (var dialog = new SaveFileDialog())
                 {
-                    dialog.Title = receipt ? "保存返厂维修单" : "保存完整决策记录";
-                    dialog.Filter = receipt ? "PNG 图像 (*.png)|*.png" : "JSON 记录 (*.json)|*.json";
+                    dialog.Title = plainText ? "保存对话文本" : "保存对话记录";
+                    dialog.Filter = plainText ? "文本文件 (*.txt)|*.txt" : "JSON 文件 (*.json)|*.json";
                     dialog.FileName = Path.GetFileName(args.ResultFilePath);
                     dialog.DefaultExt = extension.Substring(1);
                     dialog.AddExtension = true;

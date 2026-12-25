@@ -1,6 +1,8 @@
 """One of 200 — every appended piece is a real Decision 2 choice."""
 from __future__ import annotations
 
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 import http.client
 import json
 import math
@@ -116,17 +118,27 @@ def parse_response(data, tokens):
 
 
 def api_error(code, raw, retry_header):
-    if code == 429:
-        if re.search(rb"per.?day|daily", raw, re.I):
+    if code in (408, 429, 500, 502, 503, 504):
+        limited = code == 429
+        if limited and re.search(rb"per.?day|daily", raw, re.I):
             return DecisionError("Daily project quota reached. Stopping.", status=429)
-        hint = re.search(rb'"retry[Dd]elay"\s*:\s*"([\d.]+)s"', raw)
-        try:
-            wait = float(retry_header or (hint.group(1) if hint else 12))
-        except ValueError:
-            wait = 12
-        return DecisionError("Google rate limit reached.", max(2, min(120, math.ceil(wait) if math.isfinite(wait) else 12)), 429)
-    if code in (408, 500, 502, 503, 504):
-        return DecisionError(f"Google temporarily unavailable (HTTP {code}).", 3)
+        header = (retry_header or "").strip()
+        if re.fullmatch(r"[0-9]+", header):
+            wait = float(header)
+        else:
+            try:
+                date = parsedate_to_datetime(header)
+                if date.tzinfo is None:
+                    date = date.replace(tzinfo=timezone.utc)
+                wait = date.timestamp() - time.time()
+            except (ValueError, OverflowError, OSError, IndexError, TypeError):
+                hint = re.search(rb'"retry[Dd]elay"\s*:\s*"(\d+(?:\.\d+)?)s"', raw)
+                wait = float(hint.group(1)) if hint else (12 if limited else 3)
+        message = "Google rate limit reached." if limited else f"Google temporarily unavailable (HTTP {code})."
+        status = 429 if limited else 502
+        if not math.isfinite(wait) or wait > 120:
+            return DecisionError(message + " Please try again later.", status=status)
+        return DecisionError(message, max(2, math.ceil(wait)), status)
     if code in (401, 403):
         return DecisionError(f"Access denied (HTTP {code}). Check credentials and project permissions.")
     if code == 400:
@@ -188,4 +200,3 @@ class Engine:
             if detail:
                 frame.update(stop="repetition", detail=detail)
         return frame
-

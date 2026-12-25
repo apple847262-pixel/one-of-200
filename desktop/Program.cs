@@ -14,7 +14,7 @@ internal static class Program
 {
     private static string root;
     private static string payload;
-    private const string Caption = "赤石科技 · 大模型复健中心";
+    private const string Caption = "One of 200";
 
     [STAThread]
     private static int Main(string[] args)
@@ -44,7 +44,7 @@ internal static class Program
         catch (Exception ex)
         {
             if (!smoke)
-                MessageBox.Show("复健中心启动失败。请确认本机有可用的 WebView2 运行时，且用户目录可写。\n\n" +
+                MessageBox.Show("应用启动失败。请确认本机有可用的 WebView2 运行时，且用户目录可写。\n\n" +
                     ex.GetType().Name + " (0x" + ex.HResult.ToString("X8") + ")",
                     Caption, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 10;

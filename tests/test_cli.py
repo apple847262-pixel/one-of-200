@@ -105,6 +105,35 @@ class TestTerminal(unittest.TestCase):
             code, _, saved, waits = self.invoke([], [0, exc])
             self.assertEqual((code, saved["text"], saved["reason"], waits), (expected, "a", reason, []))
 
+    def test_interrupt_after_frame_commit_before_print(self):
+        class InterruptOnce(dict):
+            interrupted = False
+
+            def __getitem__(self, key):
+                if key == "index" and not self.interrupted:
+                    self.interrupted = True
+                    raise KeyboardInterrupt
+                return super().__getitem__(key)
+
+        for token, guard, expected, reason in [(0, False, "a", "stopped"),
+                                               (3, False, "", "eos"),
+                                               (2, True, "b", "repetition")]:
+            engine = FakeEngine("developer")
+            engine.sequence = [token]
+            frame = InterruptOnce(engine.step("x", "en", [], guard))
+            cli = stub_cli(engine)
+            with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()), \
+                    patch.object(engine, "step", return_value=frame):
+                path = Path(folder) / "run.json"
+                self.assertEqual(cli.main(["x", "--json", str(path)]), 130)
+                saved = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual((saved["text"], saved["reason"]), (expected, reason))
+                self.assertEqual(saved["frames"], [frame])
+                if reason == "stopped":
+                    _, calls, resumed, _ = self.invoke(["--resume", str(path)], [3])
+                    self.assertEqual(calls[0][2], [token])
+                    self.assertEqual(resumed["text"], expected)
+
     def test_resume_keeps_token_boundaries_and_counts_saved_decisions(self):
         _, _, prior, _ = self.invoke(["first question", "--max-steps", "2"], [0, 2])
         with tempfile.TemporaryDirectory() as folder:
